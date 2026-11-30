@@ -446,3 +446,8 @@ def test_extension_ignores_next_event_date():
     from datetime import date
     text = "Bid due date extended to March 8, 2027 at 2:00 p.m.\nBoard award meeting April 20, 2027."
     assert L.find_due_date(text, date(2027, 1, 5)) == date(2027, 3, 8)
+
+
+def test_invitation_for_public_bids_is_standalone():
+    page = "<html><body><h1>Invitation for Public Bids: Roof Replacement</h1><main>Sealed bids will be received until March 3, 2027. " + "x " * 200 + "</main></body></html>"
+    assert L.is_single_notice_page(page)
