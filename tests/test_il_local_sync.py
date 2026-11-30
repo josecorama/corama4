@@ -412,3 +412,11 @@ def test_bid_tabulation_title_rejected():
     n = L.build_notice(row, native_id="u", title="Sewer Cleaning Bid Tabuation", text="Bids due March 3, 2027. " + "x " * 200,
                        description_source="pdf_text", detail_url="https://a.gov/x.pdf", documents=[], today=date(2027, 1, 5))
     assert n["reject"] == "not_procurement"
+
+
+def test_extension_with_pm_and_wrapped_line():
+    from datetime import date
+    text = "The bid due date is extended from March 1, 2027 at 2:00 p.m. March 8, 2027 is the new\ndate."
+    assert L.find_due_date(text, date(2027, 1, 5)) == date(2027, 3, 8)
+    text2 = "Proposal due date extended from March 1, 2027\nto March 8, 2027 at 2:00 p.m."
+    assert L.find_due_date(text2, date(2027, 1, 5)) == date(2027, 3, 8)
