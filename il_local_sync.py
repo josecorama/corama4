@@ -586,20 +586,26 @@ def collect_local_candidates(
     return accepted, reports
 
 
-def existing_point_keys(client, keys: List[str], collection: str) -> set:
-    """Point keys already in Qdrant (read-only)."""
-    found = set()
+def existing_due_dates(client, keys: List[str], collection: str) -> Dict[str, str]:
+    """{point_key: stored due_date} for keys already in Qdrant (read-only)."""
+    found: Dict[str, str] = {}
     for i in range(0, len(keys), 100):
         batch = keys[i:i + 100]
-        ids = [str(uuid.uuid5(uuid.NAMESPACE_URL, k)) for k in batch]
+        by_id = {str(uuid.uuid5(uuid.NAMESPACE_URL, k)): k for k in batch}
         try:
-            hits = {str(p.id) for p in client.retrieve(collection_name=collection, ids=ids,
-                                                       with_payload=False, with_vectors=False)}
+            points = client.retrieve(collection_name=collection, ids=list(by_id),
+                                     with_payload=["due_date"], with_vectors=False)
         except Exception as e:
             log.warning("[IL Local] Existence check failed: %s", e)
             continue
-        found.update(k for k, pid in zip(batch, ids) if pid in hits)
+        for p in points:
+            found[by_id[str(p.id)]] = (p.payload or {}).get("due_date", "")
     return found
+
+
+def drop_unchanged(payloads: List[Dict[str, Any]], stored: Dict[str, str]) -> List[Dict[str, Any]]:
+    """Keep new notices and stored ones whose due date changed (re-upsert updates them)."""
+    return [p for p in payloads if p["point_key"] not in stored or stored[p["point_key"]] != p["due_date"]]
 
 
 def fetch_new_local_payloads(per_run: int, max_seconds: float) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
@@ -609,9 +615,12 @@ def fetch_new_local_payloads(per_run: int, max_seconds: float) -> Tuple[List[Dic
         return [], [], 0
     accepted, reports = collect_local_candidates(rows, max_seconds=max_seconds)
     if accepted:
-        from sam_gov_sync import COLLECTION_NAME, _get_qdrant_client
+        from sam_gov_sync import COLLECTION_NAME, _get_qdrant_client, collapse_solicitation_versions
+        # Collapse versions before the existence check so a stored latest version
+        # is not filtered out, leaving an older one to be proposed again.
+        accepted = collapse_solicitation_versions(accepted)
         client = _get_qdrant_client()
         if client:
-            known = existing_point_keys(client, [p["point_key"] for p in accepted], COLLECTION_NAME)
-            accepted = [p for p in accepted if p["point_key"] not in known]
+            stored = existing_due_dates(client, [p["point_key"] for p in accepted], COLLECTION_NAME)
+            accepted = drop_unchanged(accepted, stored)
     return accepted, reports, len(reports)
