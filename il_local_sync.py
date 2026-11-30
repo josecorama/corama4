@@ -734,11 +734,12 @@ def dedupe_across_sources(payloads: List[Dict[str, Any]]) -> List[Dict[str, Any]
     kept: List[Dict[str, Any]] = []
     seen: set = set()
     for p in sorted(payloads, key=own_host):
-        keys = {"u:" + _canonical_url(p.get("primary_document_url") or p.get("detail_url"))}
-        if p.get("detail_url"):
-            keys.add("u:" + _canonical_url(p["detail_url"]))
+        # detail_url is the PDF itself for PDF notices; attachments are not identity
+        # (shared insurance or spec PDFs appear on several bids).
+        keys = {"u:" + _canonical_url(p.get("detail_url"))}
+        host = urlparse(p.get("detail_url") or "").netloc.lower().removeprefix("www.")
         if _norm_title(p.get("title")):
-            keys.add(f"t:{_norm_title(p['title'])}|{p.get('due_date')}|{(p.get('city') or '').lower()}")
+            keys.add(f"t:{_norm_title(p['title'])}|{p.get('due_date')}|{host}")
         if keys & seen:
             continue
         seen |= keys
