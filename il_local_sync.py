@@ -52,7 +52,7 @@ DATE_RX = re.compile(
     re.I,
 )
 DUE_CONTEXT_RX = re.compile(
-    r"\b(due|clos(?:e|es|ing)|deadline|bid opening|opened|received (?:until|by|no later than)|"
+    r"\b(due|clos(?:e|es|ing)|deadline|bid opening|opened|(?:received|accepted) (?:until|by|no later than)|"
     r"no later than|submitted (?:by|before|on or before)|on or before)\b",
     re.I,
 )
