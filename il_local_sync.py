@@ -412,7 +412,7 @@ def fetch_civicplus(row, list_url, fetcher, today, limit, skip_ids) -> List[Dict
         page = fetcher.html(detail_url)
         if not page:
             continue
-        info = parse_civicplus_detail(page[0], detail_url)
+        info = parse_civicplus_detail(page[0], page[1])
         f = info["fields"]
         text, source = f.get("Description", ""), "civicplus_detail"
         if len(text) < MIN_DESCRIPTION_CHARS:
@@ -525,7 +525,7 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
         if f"il-local:{row.get('Code', '')}:{url}" in skip_ids:
             continue
         page = fetcher.html(url)
-        notice = notice_from_html(row, page[0], url, fetcher, today) if page else None
+        notice = notice_from_html(row, page[0], page[1], fetcher, today) if page else None
         if notice:
             notices.append(notice)
     if not notices and not pdfs and not details:
