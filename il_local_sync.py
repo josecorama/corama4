@@ -657,7 +657,7 @@ def is_single_notice_page(html: str) -> bool:
     soup = page_soup(html)
     h1 = soup.find("h1")
     title = h1.get_text(" ", strip=True) if h1 else ""
-    if not title or LISTING_TITLE_RX.search(title) or GENERIC_TITLE_RX.match(clean_title(title)):
+    if not title or LISTING_TITLE_RX.search(title):
         return False
     return bool(STRONG_DUE_RX.search(main_text(soup)))
 
