@@ -419,7 +419,7 @@ def build_notice(
     elif due and due < today:
         reject = "expired"
     elif NON_PROCUREMENT_RX.search(f"{title}\n{text[:1500]}") or re.search(
-            r"(?i)tabu\w*|bid results|award(?:ed)? (?:notice|recommendation)|^minutes\b|(?:meeting|pre-?bid|pre-?proposal|board) minutes$|"
+            r"(?i)tabu\w*|bid results|award(?:ed)? (?:notice|recommendation)|^minutes\b|(?:pre-?bid|pre-?proposal|pre-?submittal|board) (?:meeting )?minutes\b|meeting minutes\s*(?:$|[-–—:(])|"
             r"pre-?(?:bid|proposal) (?:presentation|slides)", title):
         reject = "not_procurement"
     elif len(text) < MIN_DESCRIPTION_CHARS:

@@ -451,3 +451,12 @@ def test_extension_ignores_next_event_date():
 def test_invitation_for_public_bids_is_standalone():
     page = "<html><body><h1>Invitation for Public Bids: Roof Replacement</h1><main>Sealed bids will be received until March 3, 2027. " + "x " * 200 + "</main></body></html>"
     assert L.is_single_notice_page(page)
+
+
+def test_numbered_prebid_minutes_rejected():
+    from datetime import date
+    row = {"Code": "X", "UnitName": "V", "City": "T", "County": "C", "ZIP": "1"}
+    kw = dict(native_id="u", text="Proposals due March 3, 2027. " + "x " * 200, description_source="html_detail",
+              detail_url="https://a.gov/x", documents=[], today=date(2027, 1, 5))
+    assert L.build_notice(row, title="Pre-Bid Meeting Minutes – RFP 27-01", **kw)["reject"] == "not_procurement"
+    assert L.build_notice(row, title="Meeting Minutes Transcription Services", **kw)["reject"] is None
