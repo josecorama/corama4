@@ -80,7 +80,7 @@ DETAIL_PATH_RX = re.compile(
     re.I,
 )
 CONTRACT_NUMBER_RX = re.compile(
-    r"\b(?:ITB|IFB|RFP|RFQ|RFI|Bid|Solicitation|Project)\s*(?:No\.?|Number|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-./]{1,24}\d)\b",
+    r"\b(?:ITB|IFB|RFP|RFQ|RFI|Bid|Solicitation|Project)\s*(?:No\.?|Number|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-./]{0,24}[A-Z0-9])(?![A-Z0-9])",
     re.I,
 )
 GENERIC_ANCHOR_RX = re.compile(r"^(pdf|view|download|here|click here|read (?:bid )?notice|more|details?|link|document\(?s?\)?)$", re.I)
@@ -283,7 +283,7 @@ def title_from_url(url: str) -> str:
 
 def contract_number(text: str) -> str:
     m = CONTRACT_NUMBER_RX.search(text[:3000])
-    return m.group(1).strip(".-/") if m else ""
+    return m.group(1) if m and re.search(r"\d", m.group(1)) else ""
 
 
 # ---------------------------------------------------------------------------
