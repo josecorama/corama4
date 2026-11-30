@@ -420,3 +420,9 @@ def test_extension_with_pm_and_wrapped_line():
     assert L.find_due_date(text, date(2027, 1, 5)) == date(2027, 3, 8)
     text2 = "Proposal due date extended from March 1, 2027\nto March 8, 2027 at 2:00 p.m."
     assert L.find_due_date(text2, date(2027, 1, 5)) == date(2027, 3, 8)
+
+
+def test_standalone_page_titled_bids():
+    page = "<html><body><h1>Salt Dome Construction Bids</h1><main>Sealed bids will be received until March 3, 2027. " + "x " * 200 + "</main></body></html>"
+    assert L.is_single_notice_page(page)
+    assert not L.is_single_notice_page(page.replace("Salt Dome Construction Bids", "Public Bids"))

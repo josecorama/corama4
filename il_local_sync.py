@@ -656,8 +656,8 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
 
 
 LISTING_TITLE_RX = re.compile(
-    r"opportunit|bids?\s*(?:&|and|/|,)|(?:open|current|active) (?:bids|solicitations)|purchasing|procurement|"
-    r"bid information|business|vendors?|solicitations$|\bbids$|^rfps?$|notices|bid list",
+    r"opportunit|bids?\s*(?:&|and|/|,)|(?:open|current|active|public) (?:bids|solicitations)|purchasing|procurement|"
+    r"bid information|business|vendors?|solicitations$|^bids?$|^rfps?$|notices|bid list",
     re.I,
 )
 
