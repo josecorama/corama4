@@ -391,6 +391,8 @@ def confirm_ingest(token):
                                    color="#b91c1c"), 410
 
     contracts = record.get("contracts") or []
+    for c in contracts:
+        c.setdefault("ingest_batch_id", token)
     stats = ingest_payloads(contracts)
     stats["fetched"] = record.get("count", len(contracts))
     set_status(token, "confirmed", {"ingested": stats.get("new", 0)})

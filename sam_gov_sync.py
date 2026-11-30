@@ -58,6 +58,15 @@ def _deterministic_uuid(notice_id: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"sam.gov:{notice_id}"))
 
 
+def _point_id(payload: Dict[str, Any]) -> str:
+    """Stable point id: SAM notice id, or ``point_key`` for non-SAM sources."""
+    if payload.get("sam_notice_id"):
+        return _deterministic_uuid(payload["sam_notice_id"])
+    if payload.get("point_key"):
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, payload["point_key"]))
+    return str(uuid.uuid4())
+
+
 def _existing_notice_ids(client: QdrantClient, notice_ids: List[str]) -> set:
     """Batch-check which SAM notice_ids already exist in Qdrant."""
     existing = set()
@@ -88,7 +97,7 @@ def _existing_notice_ids(client: QdrantClient, notice_ids: List[str]) -> set:
 # (Presolicitation -> Solicitation, "AMEND 0001", ...) while the solicitation
 # number stays the same. Only the latest version of each solicitation is kept.
 
-_DEDUP_FIELDS = ["contract_number", "source", "posted_date", "due_date", "sam_notice_id"]
+_DEDUP_FIELDS = ["contract_number", "source", "source_unit_code", "posted_date", "due_date", "sam_notice_id"]
 
 
 def _parse_payload_date(raw: Any) -> date:
@@ -107,7 +116,11 @@ def _solicitation_key(payload: Dict[str, Any]) -> Optional[Tuple[str, str]]:
     number = re.sub(r"\s+", "", str(payload.get("contract_number") or "")).upper()
     if not number:
         return None
-    return (str(payload.get("source") or ""), number)
+    # Local units reuse numbers like "2026-01", so scope them by unit.
+    scope = str(payload.get("source") or "")
+    if payload.get("source_unit_code"):
+        scope = f"{scope}:{payload['source_unit_code']}"
+    return (scope, number)
 
 
 def _version_rank(payload: Dict[str, Any]) -> Tuple[date, date, str]:
@@ -502,10 +515,7 @@ def ingest_payloads(payloads: List[Dict[str, Any]]) -> Dict[str, Any]:
     except Exception:
         dim = 1536
 
-    point_ids = [
-        _deterministic_uuid(p.get("sam_notice_id")) if p.get("sam_notice_id") else str(uuid.uuid4())
-        for p in payloads
-    ]
+    point_ids = [_point_id(p) for p in payloads]
 
     # Generate REAL embeddings; fall back to placeholder only if unavailable.
     vectors = _embed_payload_texts(payloads)

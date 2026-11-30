@@ -1,0 +1,265 @@
+import os
+from datetime import date
+
+import pytest
+
+import il_local_sync as L
+
+FIX = os.path.join(os.path.dirname(__file__), "fixtures", "il_local")
+TODAY = date(2026, 11, 25)
+ROW = {"Code": "049/010/32", "UnitName": "Fox Lake", "Description": "Village", "County": "Lake",
+       "City": "Fox Lake", "ZIP": "60020-1234", "bids_url": "https://www.foxlake.org/Bids.aspx"}
+
+NOTICE = (
+    "INVITATION TO BID. Sealed bids will be received by the Village for the 2027 Street Resurfacing "
+    "Program, including milling, HMA surface course, curb replacement and pavement markings on 14 "
+    "village streets. Plans and specifications are available from the Public Works Department. "
+    "Bids must be received no later than 10:00 AM on Thursday, December 17, 2026 at Village Hall, "
+    "and will be publicly opened and read aloud. Bid No. 2026-PW-14. The Village reserves the right "
+    "to reject any and all bids."
+)
+
+
+def fixture(name):
+    with open(os.path.join(FIX, name), encoding="utf-8") as fh:
+        return fh.read()
+
+
+class FakeFetcher:
+    def __init__(self, pages=None, pdfs=None):
+        self.pages = pages or {}
+        self.pdfs = pdfs or {}
+        self.requested = []
+
+    def html(self, url):
+        self.requested.append(url)
+        return (self.pages[url], url) if url in self.pages else None
+
+    def pdf_text(self, url):
+        self.requested.append(url)
+        return self.pdfs.get(url)
+
+
+# --- dates -----------------------------------------------------------------
+
+@pytest.mark.parametrize("raw,expected", [
+    ("December 17, 2026", date(2026, 12, 17)),
+    ("Sept. 3, 2026", date(2026, 9, 3)),
+    ("June 10th, 2026", date(2026, 6, 10)),
+    ("12/1/2026", date(2026, 12, 1)),
+    ("2026-12-01", date(2026, 12, 1)),
+])
+def test_parse_date(raw, expected):
+    assert L.parse_date(raw) == expected
+
+
+def test_find_due_date_uses_due_language_and_latest_date():
+    text = ("Issued November 2, 2026. Questions due November 30, 2026. "
+            "Responses due no later than December 14, 2026 at 2 PM.")
+    assert L.find_due_date(text, TODAY) == date(2026, 12, 14)
+    assert L.find_due_date("Board meeting on December 1, 2026.", TODAY) is None
+
+
+def test_fmt_date_is_day_first():
+    assert L.fmt_date(date(2026, 12, 1)) == "01/12/2026"
+
+
+# --- CivicPlus -------------------------------------------------------------
+
+def test_civicplus_list_url_detection():
+    assert L.civicplus_list_url("https://www.cityofplanoil.com/bids.aspx?bidID=19") == "https://www.cityofplanoil.com/Bids.aspx"
+    assert L.civicplus_list_url("https://x.org/bids", '<a href="/Bids.aspx">Bids</a>') == "https://x.org/Bids.aspx"
+    assert L.civicplus_list_url("https://x.org/bids", '<a href="https://other.org/Bids.aspx">Bids</a>') is None
+
+
+def test_parse_civicplus_list():
+    urls = L.parse_civicplus_list(fixture("civicplus_list.html"), "https://www.foxlake.org/Bids.aspx")
+    assert "https://www.foxlake.org/Bids.aspx?bidID=110" in urls
+
+
+def test_parse_civicplus_detail_fields_and_documents():
+    url = "https://www.foxlake.org/Bids.aspx?bidID=110"
+    info = L.parse_civicplus_detail(fixture("civicplus_detail_docs.html"), url)
+    f = info["fields"]
+    assert f["Bid Title"] == "Design-Build High School Lift Station Rehabilitation Project RFP"
+    assert f["Status"] == "Open"
+    assert f["Closing Date/Time"].startswith("12/18/2026")
+    assert info["documents"][0]["url"] == "https://www.foxlake.org/DocumentCenter/View/7875?bidId=110"
+
+
+def test_civicplus_uses_pdf_text_when_description_is_see_attached():
+    list_url = "https://www.foxlake.org/Bids.aspx"
+    detail = "https://www.foxlake.org/Bids.aspx?bidID=110"
+    doc = "https://www.foxlake.org/DocumentCenter/View/7875?bidId=110"
+    fetcher = FakeFetcher({list_url: fixture("civicplus_list.html"), detail: fixture("civicplus_detail_docs.html")},
+                          {doc: "REQUEST FOR PROPOSALS for DESIGN-BUILD CONTRACT. " + NOTICE})
+    notices = L.fetch_civicplus(ROW, list_url, fetcher, TODAY, 12, set())
+    n = [x for x in notices if x["payload"]["detail_url"] == detail][0]
+    p = n["payload"]
+    assert n["reject"] is None
+    assert p["description_source"] == "pdf_text"
+    assert "Street Resurfacing" in p["description"]
+    assert p["due_date"] == "18/12/2026"
+    assert p["posted_date"] == "20/11/2026"
+    assert p["primary_document_url"] == doc
+    assert p["point_key"] == "il-local:049/010/32:bid-110"
+
+
+def test_civicplus_official_description():
+    url = "https://www.vopf.com/Bids.aspx?bidID=417"
+    row = dict(ROW, Code="016/150/32", UnitName="Park Forest", bids_url="https://www.vopf.com/Bids.aspx")
+    fetcher = FakeFetcher({"https://www.vopf.com/Bids.aspx": '<a href="bids.aspx?bidID=417">x</a>',
+                           url: fixture("civicplus_detail_desc.html")})
+    [n] = L.fetch_civicplus(row, "https://www.vopf.com/Bids.aspx", fetcher, TODAY, 12, set())
+    assert n["reject"] is None
+    assert n["payload"]["description_source"] == "civicplus_detail"
+    assert n["payload"]["description"].startswith("INVITATION FOR BIDS")
+    assert n["payload"]["due_date"] == "01/12/2026"
+
+
+def test_civicplus_closed_and_known_ids_skipped():
+    list_url = "https://www.foxlake.org/Bids.aspx"
+    fetcher = FakeFetcher({list_url: fixture("civicplus_list.html")})
+    notices = L.fetch_civicplus(ROW, list_url, fetcher, TODAY, 12, {"il-local:049/010/32:bid-110"})
+    assert "https://www.foxlake.org/Bids.aspx?bidID=110" not in fetcher.requested
+    assert all(n["payload"]["point_key"] != "il-local:049/010/32:bid-110" for n in notices)
+    closed = L.build_notice(ROW, native_id="bid-1", title="X", text=NOTICE, description_source="civicplus_detail",
+                            detail_url="u", documents=[], today=TODAY, status="Closed")
+    assert closed["reject"] == "closed"
+
+
+# --- PDF-first -------------------------------------------------------------
+
+def test_notice_links_pdf_titles():
+    pdfs, _ = L.notice_links(fixture("pdf_listing.html"), "https://www.tinleyparkdistrict.org/bid-notices/")
+    url, anchor = pdfs[0]
+    assert url.endswith("2026-Prime-Consultant-RFQ-Legal-Notice.pdf")
+    assert L._anchor_title(anchor, url) == "Request For Qualifications Prime Consultant – Remediate 280"
+
+
+def test_notice_links_generic_anchor_and_project_manual_excluded():
+    pdfs, _ = L.notice_links(fixture("pdf_listing_generic_anchor.html"),
+                             "https://jjc.edu/community/vendors/current-solicitations")
+    urls = [u for u, _ in pdfs]
+    assert not any("Project%20Manual" in u for u in urls)
+    title = L._anchor_title(dict(pdfs)[urls[0]], urls[0])
+    assert title.startswith("B2700")
+
+
+def test_pdf_notices_accept_reject_and_skip():
+    row = dict(ROW, bids_url="https://x.org/bids")
+    links = [("https://x.org/a.pdf", "2027 Street Resurfacing ITB"), ("https://x.org/scan.pdf", "Mowing RFP"),
+             ("https://x.org/minutes.pdf", "Notes"), ("https://x.org/expired.pdf", "Old bid")]
+    fetcher = FakeFetcher(pdfs={
+        "https://x.org/a.pdf": NOTICE,
+        "https://x.org/scan.pdf": "",
+        "https://x.org/minutes.pdf": "The board met and approved the budget. " * 20,
+        "https://x.org/expired.pdf": NOTICE.replace("December 17, 2026", "March 3, 2025"),
+    })
+    notices = L.fetch_pdf_notices(row, links, row["bids_url"], fetcher, TODAY, 12, set())
+    by_url = {n["payload"]["detail_url"]: n for n in notices}
+    assert by_url["https://x.org/a.pdf"]["reject"] is None
+    assert by_url["https://x.org/a.pdf"]["payload"]["contract_number"] == "2026-PW-14"
+    assert by_url["https://x.org/scan.pdf"]["reject"] == "needs_ocr"
+    assert by_url["https://x.org/expired.pdf"]["reject"] == "expired"
+    assert "https://x.org/minutes.pdf" not in by_url
+
+
+def test_pdf_bytes_to_text():
+    fitz = pytest.importorskip("fitz")
+    doc = fitz.open()
+    doc.new_page().insert_text((72, 72), "INVITATION TO BID - Salt Dome Roof")
+    data = doc.tobytes()
+    assert "Salt Dome Roof" in L.pdf_bytes_to_text(data)
+
+
+# --- HTML detail -----------------------------------------------------------
+
+DETAIL_HTML = f"""<html><body><nav>Home Bids</nav><main><h1>2027 Street Resurfacing Program</h1>
+<p>{NOTICE}</p><a href="/files/itb.pdf">Bid documents</a><a href="/files/plan-holders.pdf">Plan holders</a>
+</main><footer>Village Hall</footer></body></html>"""
+
+
+def test_html_detail_from_listing():
+    row = dict(ROW, bids_url="https://village.org/bids")
+    listing = '<main><a href="/bids/2027-street-resurfacing">2027 Street Resurfacing Bid</a><a href="/about">About</a></main>'
+    fetcher = FakeFetcher({row["bids_url"]: listing, "https://village.org/bids/2027-street-resurfacing": DETAIL_HTML})
+    [n] = L.fetch_source(row, fetcher, TODAY)
+    p = n["payload"]
+    assert n["reject"] is None
+    assert p["title"] == "2027 Street Resurfacing Program"
+    assert p["description_source"] == "html_detail"
+    assert "Village Hall" not in p["description"].split("Bids must")[0]
+    assert [d["url"] for d in p["document_urls"]] == ["https://village.org/files/itb.pdf"]
+    assert p["agency"] == "Fox Lake Village"
+    assert p["zip_code"] == "60020"
+
+
+def test_title_only_page_is_rejected():
+    html = "<main><h1>Request for Proposals: Audit Services</h1><p>Due December 10, 2026.</p></main>"
+    n = L.notice_from_html(ROW, html, "https://x.org/rfp/audit", FakeFetcher(), TODAY)
+    assert n["reject"] == "no_description"
+
+
+def test_unreachable_page_yields_nothing():
+    assert L.fetch_source(dict(ROW, bids_url="https://blocked.org/bids"), FakeFetcher(), TODAY) == []
+
+
+# --- quality gate, ids, registry --------------------------------------------
+
+def _n(reject):
+    return {"payload": {"point_key": reject or "ok"}, "reject": reject}
+
+
+def test_evaluate_source_holds_low_quality_source_for_review():
+    r = L.evaluate_source(ROW, [_n(None), _n("no_description"), _n("needs_ocr"), _n("expired")])
+    assert r["review"] is True and r["accepted"] == [] and r["current"] == 3
+    ok = L.evaluate_source(ROW, [_n(None), _n("expired"), _n("no_due_date")])
+    assert ok["review"] is False and len(ok["accepted"]) == 1
+
+
+def test_point_ids_stable_and_scoped_by_unit():
+    import sam_gov_sync
+
+    a = {"point_key": "il-local:049/010/32:bid-110"}
+    b = {"point_key": "il-local:016/150/32:bid-110"}
+    assert sam_gov_sync._point_id(a) == sam_gov_sync._point_id(dict(a)) == L.point_id(a)
+    assert sam_gov_sync._point_id(a) != sam_gov_sync._point_id(b)
+    assert sam_gov_sync._point_id({"sam_notice_id": "abc"}) == sam_gov_sync._deterministic_uuid("abc")
+    ka = sam_gov_sync._solicitation_key({"source": "Illinois Local", "source_unit_code": "1", "contract_number": "2026-01"})
+    kb = sam_gov_sync._solicitation_key({"source": "Illinois Local", "source_unit_code": "2", "contract_number": "2026-01"})
+    assert ka != kb
+
+
+def test_registry_load_and_rotate(tmp_path):
+    path = tmp_path / "reg.csv"
+    path.write_text("Code,UnitName,Description,County,City,ZIP,adapter,bids_url\n"
+                    "1,A,Village,,,,pdf_first,https://a.org/bids\n"
+                    "2,B,City,,,,html_detail,\n"
+                    "3,C,City,,,,civicplus_bids,https://a.org/bids\n"
+                    "4,D,City,,,,civicplus_bids,https://d.org/Bids.aspx\n", encoding="utf-8")
+    rows = L.load_registry(str(path))
+    assert [r["Code"] for r in rows] == ["1", "4"]
+    assert len(L.rotate(rows, 1, date(2026, 1, 1))) == 1
+    assert L.load_registry(str(tmp_path / "missing.csv")) == []
+
+
+def test_run_propose_local_creates_pending_batch_without_ingest(monkeypatch):
+    import daily_ingest
+
+    payload = L.build_notice(ROW, native_id="bid-110", title="Lift Station RFP", text=NOTICE,
+                             description_source="civicplus_detail", detail_url="https://www.foxlake.org/Bids.aspx?bidID=110",
+                             documents=[], today=TODAY)["payload"]
+    review = {"code": "9", "agency": "Y Village", "bids_url": "https://y.org", "found": 2, "current": 2,
+              "passed": 0, "pass_rate": 0.0, "review": True, "reasons": {"needs_ocr": 2}}
+    calls = {}
+    monkeypatch.setattr(daily_ingest, "fetch_new_local_payloads", lambda per_run, max_seconds: ([payload], [review], 2))
+    monkeypatch.setattr(daily_ingest, "create_pending_batch",
+                        lambda payloads, source, extra=None: calls.update(payloads=payloads, source=source, extra=extra) or "tok")
+    monkeypatch.setattr(daily_ingest, "send_mail", lambda r, subject, body: calls.update(subject=subject, body=body))
+    monkeypatch.setattr(daily_ingest, "ingest_payloads", lambda *a, **k: pytest.fail("must not ingest"), raising=False)
+    assert daily_ingest.run_propose_local(["a@b.c"], "https://app", True) == 0
+    assert calls["source"] == "Illinois Local"
+    assert calls["payloads"][0]["point_key"] == "il-local:049/010/32:bid-110"
+    assert calls["extra"]["sources_review"] == [review]
+    assert "/api/ingest/confirm/tok" in calls["body"] and "Y Village" in calls["body"]

@@ -28,6 +28,7 @@ import os
 import sys
 import logging
 import argparse
+from html import escape
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Tuple
 
@@ -44,6 +45,7 @@ from sam_gov_sync import (
     remove_duplicate_solicitations,
     remove_expired_contracts,
 )
+from il_local_sync import SOURCE_LABEL, fetch_new_local_payloads
 from ingest_approval import create_pending_batch
 from ingest_email import build_preview_html, build_result_html, dedupe
 from email_utils import send_email_smtp
@@ -138,6 +140,58 @@ def run_propose(limit: int, states: List[str], recipients: List[str],
     return 0
 
 
+def _source_review_html(reports: List[Dict[str, Any]]) -> str:
+    flagged = [r for r in reports if r.get("review")]
+    if not flagged:
+        return ""
+    rows = "".join(
+        f"<tr><td>{escape(r['agency'])} ({escape(r['code'])})</td><td>{r['passed']}/{r['current']}</td>"
+        f"<td>{escape(', '.join(f'{k}: {v}' for k, v in r['reasons'].items()))}</td>"
+        f"<td><a href=\"{escape(r['bids_url'])}\">bids page</a></td></tr>"
+        for r in flagged
+    )
+    return (
+        "<h3>Sources held for review (not proposed, not disabled)</h3>"
+        "<p>Fewer than 80% of their open notices had official text and a due date.</p>"
+        "<table border=\"1\" cellpadding=\"4\" cellspacing=\"0\"><tr><th>Unit</th><th>Passed</th>"
+        f"<th>Reasons</th><th>Link</th></tr>{rows}</table>"
+    )
+
+
+def run_propose_local(recipients: List[str], base_url: str, send_email: bool) -> int:
+    """Illinois local-government bids, proposed as their own approval batch."""
+    if os.getenv("IL_LOCAL_INGEST_ENABLED", "true").lower() != "true":
+        return 0
+    per_run = int(os.getenv("IL_LOCAL_SOURCES_PER_RUN", "150"))
+    max_seconds = float(os.getenv("IL_LOCAL_MAX_SECONDS", "2400"))
+    candidates, reports, checked = fetch_new_local_payloads(per_run, max_seconds)
+    candidates = collapse_solicitation_versions(dedupe(candidates))
+    flagged = [r for r in reports if r.get("review")]
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    log.info("[IL Local] %d sources checked, %d new notices, %d sources held for review",
+             checked, len(candidates), len(flagged))
+    if not candidates:
+        if send_email and flagged:
+            send_mail(recipients, f"Corama IL local: {len(flagged)} sources need review ({today})",
+                      f"<html><body>{_source_review_html(reports)}</body></html>")
+        return 0
+
+    token = create_pending_batch(candidates, source=SOURCE_LABEL,
+                                 extra={"sources_checked": checked, "sources_review": flagged})
+    if not token:
+        log.error("[IL Local] Could not store pending batch (Firebase unavailable).")
+        return 1
+    confirm_url = f"{base_url.rstrip('/')}/api/ingest/confirm/{token}"
+    reject_url = f"{base_url.rstrip('/')}/api/ingest/reject/{token}"
+    log.info("[IL Local] Pending batch %s created with %d notices. Confirm: %s", token, len(candidates), confirm_url)
+    if send_email:
+        body = build_preview_html(candidates, confirm_url, reject_url)
+        review = _source_review_html(reports)
+        body = body.replace("</body>", review + "</body>") if "</body>" in body else body + review
+        send_mail(recipients, f"Corama: approve {len(candidates)} Illinois local notices ({today})", body)
+    return 0
+
+
 def run_direct(limit: int, states: List[str], recipients: List[str], send_email: bool) -> int:
     candidates, fetched, skipped = collect_candidates(limit, states)
     cleanup = remove_expired_contracts()
@@ -169,6 +223,7 @@ def main() -> int:
                         help="Comma-separated recipient emails (default admin@corama.ai)")
     parser.add_argument("--base-url", default=os.getenv("APP_BASE_URL", DEFAULT_BASE_URL))
     parser.add_argument("--no-email", action="store_true", help="Do not send any email")
+    parser.add_argument("--no-local", action="store_true", help="Skip Illinois local-government sources")
     args = parser.parse_args()
 
     states = [s.strip().upper() for s in args.states.split(",") if s.strip()]
@@ -181,7 +236,10 @@ def main() -> int:
     try:
         if args.mode == "direct":
             return run_direct(args.limit, states, recipients, send_email)
-        return run_propose(args.limit, states, recipients, args.base_url, send_email)
+        rc = run_propose(args.limit, states, recipients, args.base_url, send_email)
+        if not args.no_local:
+            rc = max(rc, run_propose_local(recipients, args.base_url, send_email))
+        return rc
     except Exception as e:
         log.error("Ingestion failed: %s", e, exc_info=True)
         return 1
