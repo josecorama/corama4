@@ -80,7 +80,7 @@ DETAIL_PATH_RX = re.compile(
     re.I,
 )
 CONTRACT_NUMBER_RX = re.compile(
-    r"\b(?:ITB|IFB|RFP|RFQ|RFI|Bid|Solicitation|Project)\s*(?:No\.?|Number|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-./]{0,24}[A-Z0-9])(?![A-Z0-9])",
+    r"\b(?:ITB|IFB|RFP|RFQ|RFI|Bid|Solicitation)\s*(?:No\.?|Number|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-./]{0,24}[A-Z0-9])(?![A-Z0-9])",
     re.I,
 )
 GENERIC_ANCHOR_RX = re.compile(r"^(pdf|view|download|here|click here|read (?:bid )?notice|more|details?|link|document\(?s?\)?)$", re.I)
