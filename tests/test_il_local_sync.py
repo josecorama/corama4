@@ -440,3 +440,9 @@ def test_minutes_service_bid_kept():
 def test_sentence_after_heading_is_not_title():
     assert L.title_from_text("ADVERTISEMENT/NOTICE TO BIDDERS\nThe Downers Grove Park District is accepting bids for the Fishel Park Pavilion Roof. Bids due") \
         == "Fishel Park Pavilion Roof"
+
+
+def test_extension_ignores_next_event_date():
+    from datetime import date
+    text = "Bid due date extended to March 8, 2027 at 2:00 p.m.\nBoard award meeting April 20, 2027."
+    assert L.find_due_date(text, date(2027, 1, 5)) == date(2027, 3, 8)
