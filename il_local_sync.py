@@ -116,7 +116,7 @@ NON_PROCUREMENT_RX = re.compile(
 SOLICITATION_HEADING_RX = re.compile(
     r"^(?:request for (?:sealed )?(?:proposals?|bids?|quotes?|quotations?|qualifications?)|invitation (?:to|for) (?:bids?|bidders)|"
     r"notice to (?:bidders|contractors)|advertisement for bids?|(?:legal )?notice (?:of|for) (?:request for )?(?:bids?|proposals?)|"
-    r"proposal request|request for bids|rf[pqi]|itb|ifb)\b",
+    r"(?:advertisement|notice)\s*/\s*notice to bidders|proposal request|request for bids|rf[pqi]|itb|ifb)\b",
     re.I,
 )
 
@@ -337,7 +337,8 @@ def clean_title(title: str) -> str:
     title = re.sub(r"\s*[–—-]\s*(?:bidnet|demandstar|bonfire)\s*$", "", title, flags=re.I)
     title = re.sub(r"\s*[–—-]\s*due\s+[A-Za-z]+\.? \d{1,2},? \d{4}.*$", "", title, flags=re.I)
     title = re.sub(r"^(?:\.?pdf\s+)?\d{4}-\d{2}-\d{2}\s+", "", title, flags=re.I)
-    return title.strip(" -–—|:")
+    title = re.sub(r"^(?:click here (?:for|to view)|view|download|see)\s+(?:the\s+)?", "", title, flags=re.I)
+    return title.strip(" -–—|:,")
 
 
 def title_from_text(text: str) -> str:
@@ -352,14 +353,19 @@ def title_from_text(text: str) -> str:
         for nxt in lines[i + 1:i + 6]:
             if re.fullmatch(r"(?i)for|to|of|the", nxt):
                 continue
-            if DATE_RX.search(nxt) or re.search(r"(?i)\b(no\.|number|#|due|issued?|date|page \d|\d{3}[-.)]\d{3})", nxt) or len(subject) >= 2:
+            if DATE_RX.search(nxt) or re.search(r"(?i)\b(no\.|number|#|due|issued?|date|page \d|\d{3}[-.)]\d{3}|pre-?bid|pre-?proposal|walk-?through|mandatory)", nxt) or len(subject) >= 2:
                 break
             subject.append(nxt)
         if len(head) > 40 and not subject:
             return head
         if subject:
             return f"{head} – {' '.join(subject)}"[:200]
-    return ""
+    m = re.search(r"(?i)(?:accepting|receive|invites?|soliciting|requesting) (?:sealed )?(?:bids|proposals|quotes|qualifications)"
+                  r"(?: from [^.]{0,60}?)? for (?:the )?([^.;\n]{8,120}?)(?:[.;,\n]| at | until | located)", text[:3000])
+    if not m:
+        return ""
+    subject = m.group(1).strip()
+    return subject[0].upper() + subject[1:]
 
 
 def fmt_date(d: Optional[date]) -> str:
@@ -412,7 +418,8 @@ def build_notice(
         reject = "closed"
     elif due and due < today:
         reject = "expired"
-    elif NON_PROCUREMENT_RX.search(f"{title}\n{text[:1500]}"):
+    elif NON_PROCUREMENT_RX.search(f"{title}\n{text[:1500]}") or re.search(
+            r"(?i)tabu\w*|bid results|award(?:ed)? (?:notice|recommendation)|minutes|pre-?(?:bid|proposal) (?:presentation|slides)", title):
         reject = "not_procurement"
     elif len(text) < MIN_DESCRIPTION_CHARS:
         reject = "needs_ocr" if description_source == "pdf_text" and len(text) < 50 else "no_description"
@@ -650,7 +657,7 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
 
 LISTING_TITLE_RX = re.compile(
     r"opportunit|bids?\s*(?:&|and|/|,)|(?:open|current|active) (?:bids|solicitations)|purchasing|procurement|"
-    r"bid information|business|vendors?|solicitations$|^bids?$|^rfps?$|notices",
+    r"bid information|business|vendors?|solicitations$|\bbids$|^rfps?$|notices|bid list",
     re.I,
 )
 

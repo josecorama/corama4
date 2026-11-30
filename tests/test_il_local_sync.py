@@ -395,3 +395,20 @@ def test_shared_cdn_does_not_merge_towns():
          "bids_page_url": "https://towna.gov/bids", "point_key": "a"}
     b = dict(a, detail_url="https://cdn.example.com/b.pdf", bids_page_url="https://townb.gov/bids", point_key="b")
     assert len(L.dedupe_across_sources([a, b])) == 2
+
+
+def test_titles_from_generic_anchors():
+    assert L.clean_title("Click Here for Bid Packet") == "Bid Packet"
+    assert L.title_from_text("ADVERTISEMENT/NOTICE TO BIDDERS\nThe Downers Grove Park District is accepting bids for the Fishel Park Pavilion Roof. Bids due") \
+        == "Fishel Park Pavilion Roof"
+    assert L.title_from_text("The District is accepting sealed bids for the Fishel Park Pavilion Roof. Bids due") == "Fishel Park Pavilion Roof"
+    assert L.title_from_text("REQUEST FOR BIDS\nfor\nApparatus Bay Painting\nNon-Mandatory Pre-Bid Walkthrough:") == \
+        "REQUEST FOR BIDS – Apparatus Bay Painting"
+
+
+def test_bid_tabulation_title_rejected():
+    from datetime import date
+    row = {"Code": "X", "UnitName": "V", "City": "T", "County": "C", "ZIP": "1"}
+    n = L.build_notice(row, native_id="u", title="Sewer Cleaning Bid Tabuation", text="Bids due March 3, 2027. " + "x " * 200,
+                       description_source="pdf_text", detail_url="https://a.gov/x.pdf", documents=[], today=date(2027, 1, 5))
+    assert n["reject"] == "not_procurement"
