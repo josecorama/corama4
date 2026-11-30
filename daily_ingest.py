@@ -183,7 +183,7 @@ def run_propose_local(recipients: List[str], base_url: str, send_email: bool) ->
         return 1
     confirm_url = f"{base_url.rstrip('/')}/api/ingest/confirm/{token}"
     reject_url = f"{base_url.rstrip('/')}/api/ingest/reject/{token}"
-    log.info("[IL Local] Pending batch %s created with %d notices. Confirm: %s", token, len(candidates), confirm_url)
+    log.info("[IL Local] Pending batch created with %d notices; approval links sent by email", len(candidates))
     if send_email:
         body = build_preview_html(candidates, confirm_url, reject_url)
         review = _source_review_html(reports)
