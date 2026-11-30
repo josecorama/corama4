@@ -263,3 +263,40 @@ def test_run_propose_local_creates_pending_batch_without_ingest(monkeypatch):
     assert calls["payloads"][0]["point_key"] == "il-local:049/010/32:bid-110"
     assert calls["extra"]["sources_review"] == [review]
     assert "/api/ingest/confirm/tok" in calls["body"] and "Y Village" in calls["body"]
+
+
+def test_contract_number_keeps_alphanumeric_suffix():
+    assert L.contract_number("Bid No. 2026-123A for paving") == "2026-123A"
+    assert L.contract_number("RFP No. ABC for audit") == ""
+
+
+def test_bid_validity_until_is_not_the_due_date():
+    text = ("Bids will be received no later than December 3, 2026 at 10 AM. "
+            "Bid prices shall remain valid until March 1, 2027.")
+    assert L.find_due_date(text, TODAY) == date(2026, 12, 3)
+
+
+def test_redirect_to_private_host_is_blocked():
+    class Resp:
+        def __init__(self, status, location=None):
+            self.status_code, self.headers = status, {"Location": location} if location else {}
+            self.is_redirect = location is not None
+        def close(self):
+            pass
+
+    class Session:
+        headers = {}
+        def get(self, url, **kw):
+            assert kw["allow_redirects"] is False
+            return Resp(302, "http://169.254.169.254/latest/meta-data/")
+
+    f = L.Fetcher(delay=0, url_check=lambda u: "169.254" not in u)
+    f.session = Session()
+    assert f.get("https://village.org/bid.pdf") is None
+
+
+def test_drop_unchanged_keeps_new_and_extended_notices():
+    a = {"point_key": "k1", "due_date": "10/12/2026"}
+    b = {"point_key": "k2", "due_date": "17/12/2026"}
+    c = {"point_key": "k3", "due_date": "01/12/2026"}
+    assert L.drop_unchanged([a, b, c], {"k1": "10/12/2026", "k2": "03/12/2026"}) == [b, c]
