@@ -298,7 +298,10 @@ def _dates_after(rx, text: str, today: date, window: int) -> List[Tuple[int, dat
             line_start = max(text.rfind("\n", 0, m.start()), text.rfind(". ", 0, m.start()))
             before = text[max(line_start, m.start() - 80):m.start()]
             between = text[m.end():m.end() + d.start()]
-            later = [parse_date(x.group(1)) for x in DATE_RX.finditer(text[m.end():m.end() + window])]
+            clause = text[m.end() + d.start():m.end() + window]
+            stop = re.search(r"\.\s|\n|;", clause[len(d.group(0)):])
+            clause = clause[:len(d.group(0)) + stop.start()] if stop else clause
+            later = [parse_date(x.group(1)) for x in DATE_RX.finditer(clause)]
             out.append((m.start(), parsed, before, f"{m.group(0)} {between}", [x for x in later if x]))
     return out
 

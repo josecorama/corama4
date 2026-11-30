@@ -382,3 +382,9 @@ def test_shared_attachment_does_not_merge_distinct_bids():
     a = dict(base, title="Roof Repair", detail_url="https://elgin.gov/bids/roof", point_key="k1")
     b = dict(base, title="Snow Removal", detail_url="https://elgin.gov/bids/snow", point_key="k2")
     assert len(L.dedupe_across_sources([a, b])) == 2
+
+
+def test_extension_ignores_completion_date_in_next_sentence():
+    from datetime import date
+    text = "The bid due date is extended to March 8, 2027. Work completed by December 1, 2027."
+    assert L.find_due_date(text, date(2027, 1, 5)) == date(2027, 3, 8)
