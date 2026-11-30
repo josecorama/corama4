@@ -460,3 +460,18 @@ def test_numbered_prebid_minutes_rejected():
               detail_url="https://a.gov/x", documents=[], today=date(2027, 1, 5))
     assert L.build_notice(row, title="Pre-Bid Meeting Minutes – RFP 27-01", **kw)["reject"] == "not_procurement"
     assert L.build_notice(row, title="Meeting Minutes Transcription Services", **kw)["reject"] is None
+
+
+def test_heading_subject_skips_boilerplate_and_address():
+    t = "ADVERTISEMENT/NOTICE TO BIDDERS\n\nThe Park District is accepting bids for the following identified project:\n\n2027 Camp Bus Transportation Services\n2455 Warrenville Road\n"
+    assert L.title_from_text(t) == "ADVERTISEMENT/NOTICE TO BIDDERS – 2027 Camp Bus Transportation Services"
+    t2 = "ADVERTISEMENT FOR BID\n\nProject Name: Veterans Park Court Reconstruction\n\nPublic notice is hereby given by the Board\n"
+    assert L.title_from_text(t2) == "ADVERTISEMENT FOR BID – Veterans Park Court Reconstruction"
+
+
+def test_press_release_title_rejected():
+    from datetime import date
+    row = {"Code": "X", "UnitName": "V", "City": "T", "County": "C", "ZIP": "1"}
+    kw = dict(native_id="u", text="Proposals due March 3, 2027. " + "x " * 200, description_source="html_detail",
+              detail_url="https://a.gov/x", documents=[], today=date(2027, 1, 5))
+    assert L.build_notice(row, title="Partners Release RFP for Flyer Services", **kw)["reject"] == "not_procurement"
