@@ -425,7 +425,7 @@ def build_notice(
         reject = "expired"
     elif NON_PROCUREMENT_RX.search(f"{title}\n{text[:1500]}") or re.search(
             r"(?i)tabu\w*|bid results|award(?:ed)? (?:notice|recommendation)|^minutes\b|(?:pre-?bid|pre-?proposal|pre-?submittal|board) (?:meeting )?minutes\b|meeting minutes\s*(?:$|[-–—:(])|"
-            r"pre-?(?:bid|proposal) (?:presentation|slides)|\b(?:press|news) release\b|\b(?:announces?|releases?)\s+(?:[\w-]+\s+){0,3}?(?:rfps?|rfqs?|ifbs?|bids?|requests?)\b", title):
+            r"pre-?(?:bid|proposal) (?:presentation|slides)|\b(?:press|news) release\b|\b(?:announces?|releases?)\s+(?:(?:an?|the|new|its|their)\s+){0,2}(?:rfps?|rfqs?|ifbs?|bids?|requests?)\b", title):
         reject = "not_procurement"
     elif len(text) < MIN_DESCRIPTION_CHARS:
         reject = "needs_ocr" if description_source == "pdf_text" and len(text) < 50 else "no_description"

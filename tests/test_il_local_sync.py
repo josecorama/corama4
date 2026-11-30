@@ -483,6 +483,7 @@ def test_release_valve_bid_kept():
     kw = dict(native_id="u", text="Bids due March 3, 2027. " + "x " * 200, description_source="html_detail",
               detail_url="https://a.gov/x", documents=[], today=date(2027, 1, 5))
     assert L.build_notice(row, title="Air Release Valve Replacement", **kw)["reject"] is None
+    assert L.build_notice(row, title="Air Release Valve Replacement Bid", **kw)["reject"] is None
 
 
 def test_project_name_starting_with_the():
