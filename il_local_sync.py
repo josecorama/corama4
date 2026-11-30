@@ -282,8 +282,10 @@ def title_from_url(url: str) -> str:
 
 
 def contract_number(text: str) -> str:
-    m = CONTRACT_NUMBER_RX.search(text[:3000])
-    return m.group(1) if m and re.search(r"\d", m.group(1)) else ""
+    for m in CONTRACT_NUMBER_RX.finditer(text[:3000]):
+        if re.search(r"\d", m.group(1)):
+            return m.group(1)
+    return ""
 
 
 # ---------------------------------------------------------------------------
