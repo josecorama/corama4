@@ -300,3 +300,25 @@ def test_drop_unchanged_keeps_new_and_extended_notices():
     b = {"point_key": "k2", "due_date": "17/12/2026"}
     c = {"point_key": "k3", "due_date": "01/12/2026"}
     assert L.drop_unchanged([a, b, c], {"k1": "10/12/2026", "k2": "03/12/2026"}) == [b, c]
+
+
+def test_accepted_until_and_placeholder_numbers():
+    assert L.find_due_date("Bids will be accepted until December 9, 2026.", TODAY) == date(2026, 12, 9)
+    assert L.contract_number("Project No. TBD. Bid No. 2026-07 for sidewalks") == "2026-07"
+
+
+def test_redirected_detail_keeps_listed_identity():
+    row = dict(ROW, bids_url="https://village.org/bids")
+    listed = "https://village.org/bids/2027-street-resurfacing"
+    final = "https://village.org/new/bids/2027-street-resurfacing/"
+
+    class Redirecting(FakeFetcher):
+        def html(self, url):
+            got = super().html(url)
+            return (got[0], final) if got and url == listed else got
+
+    listing = f'<main><a href="{listed}">2027 Street Resurfacing Bid</a></main>'
+    fetcher = Redirecting({row["bids_url"]: listing, listed: DETAIL_HTML.replace("/files/itb.pdf", "itb.pdf")})
+    [n] = L.fetch_source(row, fetcher, TODAY)
+    assert n["payload"]["point_key"] == f"il-local:049/010/32:{listed}"
+    assert n["payload"]["document_urls"][0]["url"] == final + "itb.pdf"
