@@ -483,7 +483,9 @@ def fetch_pdf_notices(row, pdf_links, page_url, fetcher, today, limit, skip_ids)
     return out
 
 
-def notice_from_html(row, html, url, fetcher, today) -> Optional[Dict[str, Any]]:
+def notice_from_html(row, html, url, fetcher, today, base_url: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """``url`` is the notice identity; links resolve against ``base_url`` (final URL after redirects)."""
+    base_url = base_url or url
     soup = page_soup(html)
     h1 = soup.find("h1")
     og = soup.find("meta", property="og:title")
@@ -492,7 +494,7 @@ def notice_from_html(row, html, url, fetcher, today) -> Optional[Dict[str, Any]]
     if not BID_LANGUAGE_RX.search(f"{title}\n{text}"):
         return None
     docs = [
-        {"name": _anchor_title(a.get_text(" ", strip=True), urljoin(url, a["href"])), "url": urljoin(url, a["href"]), "kind": "pdf"}
+        {"name": _anchor_title(a.get_text(" ", strip=True), urljoin(base_url, a["href"])), "url": urljoin(base_url, a["href"]), "kind": "pdf"}
         for a in soup.find_all("a", href=True)
         if re.search(r"\.pdf($|\?)|/DocumentCenter/View/\d+", a["href"], re.I)
         and not EXCLUDE_DOC_RX.search(f"{a.get_text(' ', strip=True)} {a['href']}")
@@ -527,7 +529,7 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
         if f"il-local:{row.get('Code', '')}:{url}" in skip_ids:
             continue
         page = fetcher.html(url)
-        notice = notice_from_html(row, page[0], page[1], fetcher, today) if page else None
+        notice = notice_from_html(row, page[0], url, fetcher, today, base_url=page[1]) if page else None
         if notice:
             notices.append(notice)
     if not notices and not pdfs and not details:
