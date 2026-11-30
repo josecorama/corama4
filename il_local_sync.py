@@ -53,7 +53,7 @@ DATE_RX = re.compile(
 )
 DUE_CONTEXT_RX = re.compile(
     r"\b(due|clos(?:e|es|ing)|deadline|bid opening|opened|received (?:until|by|no later than)|"
-    r"no later than|submitted (?:by|before|on or before)|on or before|until)\b",
+    r"no later than|submitted (?:by|before|on or before)|on or before)\b",
     re.I,
 )
 BID_LANGUAGE_RX = re.compile(
