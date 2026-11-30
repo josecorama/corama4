@@ -298,7 +298,8 @@ def _dates_after(rx, text: str, today: date, window: int) -> List[Tuple[int, dat
             line_start = max(text.rfind("\n", 0, m.start()), text.rfind(". ", 0, m.start()))
             before = text[max(line_start, m.start() - 80):m.start()]
             between = text[m.end():m.end() + d.start()]
-            out.append((m.start(), parsed, before, f"{m.group(0)} {between}"))
+            later = [parse_date(x.group(1)) for x in DATE_RX.finditer(text[m.end():m.end() + window])]
+            out.append((m.start(), parsed, before, f"{m.group(0)} {between}", [x for x in later if x]))
     return out
 
 
@@ -307,20 +308,21 @@ def find_due_date(text: str, today: date) -> Optional[date]:
 
     Completion, question, pre-bid and contract-term dates are ignored.
     """
-    strong = [(d, f"{before} {after}") for _, d, before, after in _dates_after(STRONG_DUE_RX, text, today, 120)
+    strong = [(d, f"{before} {after}", later) for _, d, before, after, later in _dates_after(STRONG_DUE_RX, text, today, 120)
               if not NOT_DUE_RX.search(before[-60:])]
-    extended = [d for d, ctx in strong if EXTENDED_RX.search(ctx)]
+    # "extended from March 1 to March 8": the last date in the statement is the new deadline.
+    extended = [max(later) for _, ctx, later in strong if EXTENDED_RX.search(ctx)]
     if extended:
         return max(extended)
     if strong:
         return strong[0][0]
-    weak = [d for _, d, before, after in _dates_after(DUE_CONTEXT_RX, text, today, 120)
+    weak = [d for _, d, before, after, _ in _dates_after(DUE_CONTEXT_RX, text, today, 120)
             if not NOT_DUE_RX.search(f"{before} {after}")]
     return weak[0] if weak else None
 
 
 def find_posted_date(text: str, today: date) -> Optional[date]:
-    for _, d, _, _ in _dates_after(POSTED_RX, text[:6000], today, 40):
+    for _, d, _, _, _ in _dates_after(POSTED_RX, text[:6000], today, 40):
         if d <= today:
             return d
     return None
