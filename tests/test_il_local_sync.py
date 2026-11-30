@@ -388,3 +388,10 @@ def test_extension_ignores_completion_date_in_next_sentence():
     from datetime import date
     text = "The bid due date is extended to March 8, 2027. Work completed by December 1, 2027."
     assert L.find_due_date(text, date(2027, 1, 5)) == date(2027, 3, 8)
+
+
+def test_shared_cdn_does_not_merge_towns():
+    a = {"title": "Snow Removal", "due_date": "2027-03-01", "detail_url": "https://cdn.example.com/a.pdf",
+         "bids_page_url": "https://towna.gov/bids", "point_key": "a"}
+    b = dict(a, detail_url="https://cdn.example.com/b.pdf", bids_page_url="https://townb.gov/bids", point_key="b")
+    assert len(L.dedupe_across_sources([a, b])) == 2
