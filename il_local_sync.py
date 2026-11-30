@@ -670,7 +670,7 @@ def evaluate_source(row: Dict[str, str], notices: List[Dict[str, Any]]) -> Dict[
     Closed, expired and undated notices are skipped without counting against the
     source; the pass rate measures official text on the notices that are open.
     """
-    current = [n for n in notices if n["reject"] not in ("expired", "closed", "no_due_date")]
+    current = [n for n in notices if n["reject"] not in ("expired", "closed", "no_due_date", "not_procurement")]
     passed = [n["payload"] for n in current if not n["reject"]]
     rate = len(passed) / len(current) if current else 1.0
     review = bool(current) and rate < SOURCE_MIN_PASS_RATE
