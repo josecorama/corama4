@@ -425,7 +425,7 @@ def build_notice(
         reject = "expired"
     elif NON_PROCUREMENT_RX.search(f"{title}\n{text[:1500]}") or re.search(
             r"(?i)tabu\w*|bid results|award(?:ed)? (?:notice|recommendation)|^minutes\b|(?:pre-?bid|pre-?proposal|pre-?submittal|board) (?:meeting )?minutes\b|meeting minutes\s*(?:$|[-–—:(])|"
-            r"pre-?(?:bid|proposal) (?:presentation|slides)|\b(?:press|news) release\b|\b(?:announces?|releases?)\s+(?:an?\s+|the\s+)?(?:rfps?|rfqs?|ifbs?|bids?|requests?)\b", title):
+            r"pre-?(?:bid|proposal) (?:presentation|slides)|\b(?:press|news) release\b|\b(?:announces?|releases?)\s+(?:[\w-]+\s+){0,3}?(?:rfps?|rfqs?|ifbs?|bids?|requests?)\b", title):
         reject = "not_procurement"
     elif len(text) < MIN_DESCRIPTION_CHARS:
         reject = "needs_ocr" if description_source == "pdf_text" and len(text) < 50 else "no_description"
@@ -751,17 +751,22 @@ def dedupe_across_sources(payloads: List[Dict[str, Any]]) -> List[Dict[str, Any]
 
     kept: List[Dict[str, Any]] = []
     seen: set = set()
+    title_units: Dict[str, List[str]] = {}
     for p in sorted(payloads, key=own_host):
         # detail_url is the PDF itself for PDF notices; attachments are not identity
         # (shared insurance or spec PDFs appear on several bids).
-        keys = {"u:" + _canonical_url(p.get("detail_url"))}
+        url_key = "u:" + _canonical_url(p.get("detail_url"))
         # Scope by the listing site, not the document host (CDNs serve many towns).
         host = urlparse(p.get("bids_page_url") or p.get("detail_url") or "").netloc.lower().removeprefix("www.")
-        if _norm_title(p.get("title")):
-            keys.add(f"t:{_norm_title(p['title'])}|{p.get('due_date')}|{host}")
-        if keys & seen:
+        title_key = f"t:{_norm_title(p.get('title'))}|{p.get('due_date')}|{host}" if _norm_title(p.get("title")) else ""
+        # Title matches only merge copies listed by different units; within one unit
+        # two documents with the same title and deadline are kept as distinct bids.
+        unit = (p.get("point_key") or "").split(":")[1:2]
+        if url_key in seen or (title_key in title_units and title_units[title_key] != unit):
             continue
-        seen |= keys
+        seen.add(url_key)
+        if title_key:
+            title_units.setdefault(title_key, unit)
         kept.append(p)
     order = {id(p): i for i, p in enumerate(payloads)}
     return sorted(kept, key=lambda p: order[id(p)])

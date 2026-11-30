@@ -488,3 +488,20 @@ def test_release_valve_bid_kept():
 def test_project_name_starting_with_the():
     t = "INVITATION TO BID\nThe Oaks Park Playground Replacement\nThe Village will receive sealed bids\n"
     assert L.title_from_text(t) == "INVITATION TO BID – The Oaks Park Playground Replacement"
+
+
+def test_same_unit_same_title_kept():
+    a = dict(point_key="il-local:X:1", title="Bid Notice", due_date="2027-03-03",
+             detail_url="https://a.gov/1.pdf", bids_page_url="https://a.gov/bids")
+    b = dict(a, point_key="il-local:X:2", detail_url="https://a.gov/2.pdf")
+    c = dict(a, point_key="il-local:Y:9", detail_url="https://a.gov/9.pdf")
+    assert len(L.dedupe_across_sources([a, b])) == 2
+    assert len(L.dedupe_across_sources([a, c])) == 1
+
+
+def test_announces_new_rfp_rejected():
+    from datetime import date
+    row = {"Code": "X", "UnitName": "V", "City": "T", "County": "C", "ZIP": "1"}
+    kw = dict(native_id="u", text="Proposals due March 3, 2027. " + "x " * 200, description_source="html_detail",
+              detail_url="https://a.gov/x", documents=[], today=date(2027, 1, 5))
+    assert L.build_notice(row, title="Park District Announces New RFP for Mowing", **kw)["reject"] == "not_procurement"
