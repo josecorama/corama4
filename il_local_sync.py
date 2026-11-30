@@ -43,6 +43,7 @@ MAX_NOTICES_PER_SOURCE = 12
 MAX_PDF_BYTES = 20 * 1024 * 1024
 MAX_PDF_PAGES = 30
 HTTP_TIMEOUT = 20
+MAX_REDIRECTS = 5
 USER_AGENT = "Mozilla/5.0 (compatible; CORAMA-bids/1.0; +https://corama.ai)"
 
 _MONTHS = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
@@ -176,9 +177,20 @@ class Fetcher:
         if not self.url_check(url):
             log.warning("[IL Local] Blocked non-public URL %s", url)
             return None
-        self._wait(url)
         try:
-            resp = self.session.get(url, timeout=HTTP_TIMEOUT, stream=True, allow_redirects=True)
+            for _ in range(MAX_REDIRECTS + 1):
+                self._wait(url)
+                resp = self.session.get(url, timeout=HTTP_TIMEOUT, stream=True, allow_redirects=False)
+                if resp.is_redirect and resp.headers.get("Location"):
+                    url = urljoin(url, resp.headers["Location"])
+                    resp.close()
+                    if not self.url_check(url):
+                        log.warning("[IL Local] Blocked redirect to non-public URL %s", url)
+                        return None
+                    continue
+                break
+            else:
+                return None
             if resp.status_code != 200:
                 return None
             body = io.BytesIO()
