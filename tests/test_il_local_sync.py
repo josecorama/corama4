@@ -435,3 +435,8 @@ def test_minutes_service_bid_kept():
               detail_url="https://a.gov/x.pdf", documents=[], today=date(2027, 1, 5))
     assert L.build_notice(row, title="Meeting Minutes Transcription Services", **kw)["reject"] is None
     assert L.build_notice(row, title="Pre-Bid Meeting Minutes", **kw)["reject"] == "not_procurement"
+
+
+def test_sentence_after_heading_is_not_title():
+    assert L.title_from_text("ADVERTISEMENT/NOTICE TO BIDDERS\nThe Downers Grove Park District is accepting bids for the Fishel Park Pavilion Roof. Bids due") \
+        == "Fishel Park Pavilion Roof"
