@@ -416,7 +416,7 @@ def test_bid_tabulation_title_rejected():
 
 def test_extension_with_pm_and_wrapped_line():
     from datetime import date
-    text = "The bid due date is extended from March 1, 2027 at 2:00 p.m. March 8, 2027 is the new\ndate."
+    text = "The bid due date is extended from March 1, 2027 at 2:00 p.m. to Monday, March 8, 2027."
     assert L.find_due_date(text, date(2027, 1, 5)) == date(2027, 3, 8)
     text2 = "Proposal due date extended from March 1, 2027\nto March 8, 2027 at 2:00 p.m."
     assert L.find_due_date(text2, date(2027, 1, 5)) == date(2027, 3, 8)

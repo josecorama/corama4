@@ -300,7 +300,7 @@ def _dates_after(rx, text: str, today: date, window: int) -> List[Tuple[int, dat
             between = text[m.end():m.end() + d.start()]
             # "from <old> to <new>": only a date introduced by to/until right after the first one.
             rest = text[m.end() + d.end():m.end() + d.end() + 60]
-            to = re.match(r"[^.;\n]{0,30}?\b(?:to|until|through)\s+(?:[A-Za-z]+day,?\s+)?" + DATE_RX.pattern, rest, re.I)
+            to = re.match(r"[^;\n]{0,30}?\s*\b(?:to|until|through)\s+(?:[A-Za-z]+day,?\s+)?" + DATE_RX.pattern, rest, re.I)
             later = [parsed] + ([parse_date(to.group(1))] if to else [])
             out.append((m.start(), parsed, before, f"{m.group(0)} {between}", [x for x in later if x]))
     return out
