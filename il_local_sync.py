@@ -322,8 +322,8 @@ def find_due_date(text: str, today: date) -> Optional[date]:
 
 
 def find_posted_date(text: str, today: date) -> Optional[date]:
-    for _, d, _, _, _ in _dates_after(POSTED_RX, text[:6000], today, 40):
-        if d <= today:
+    for _, d, before, _, _ in _dates_after(POSTED_RX, text[:6000], today, 40):
+        if d <= today and not re.search(r"(?i)original|previous|prior", before[-40:]):
             return d
     return None
 
@@ -407,7 +407,7 @@ def build_notice(
     reject = None
     if status and status.lower() not in ("open", "active"):
         reject = "closed"
-    elif (due and due < today) or (posted and posted < today - timedelta(days=365)):
+    elif due and due < today:
         reject = "expired"
     elif NON_PROCUREMENT_RX.search(f"{title}\n{text[:1500]}"):
         reject = "not_procurement"
