@@ -71,7 +71,9 @@ LINK_KEYWORD_RX = re.compile(
 EXCLUDE_DOC_RX = re.compile(
     r"tabulat|tally|bid results?|award|sign[\s_-]?in|agenda|minutes|prevailing|drawings?|plan[\s_-]?holders?|"
     r"addend|\bad\d\b|\bmap\b|survey|report|budget|audit|ordinance|permit|application|\bw-?9\b|policy|diversity|"
-    r"tax[\s_-]?exempt|registering|newsletter|calendar|brochure|handbook|menu|project[\s_-]?manual|bid[\s_-]?form",
+    r"tax[\s_-]?exempt|registering|newsletter|calendar|brochure|handbook|menu|project[\s_-]?manual|bid[\s_-]?form|"
+    r"tabu|pre[\s_-]?(?:bid|proposal|quote|submittal)[\s_-]?(?:conference|meeting)?[\s_-]?(?:presentation|slides|minutes|sign)|"
+    r"presentation|slides|q\s?&\s?a\b|questions?[\s_-]?(?:and|&)[\s_-]?answers?",
     re.I,
 )
 DETAIL_PATH_RX = re.compile(
@@ -79,6 +81,45 @@ DETAIL_PATH_RX = re.compile(
     r"/[^/?#]*(?:bid|rfp|rfq|itb|ifb|invitation|solicitation|request-for)[^/?#]*/?$",
     re.I,
 )
+STRONG_DUE_RX = re.compile(
+    r"\b((?:bids?|proposals?|quotes?|quotations?|responses?|submittals?|submissions?|statements? of qualifications?|"
+    r"qualifications|soqs?)\s+(?:are\s+|will be\s+|shall be\s+|must be\s+)?(?:due|received|accepted|opened)|"
+    r"due date|closing date|close date|bid opening|opening date|submission deadline|"
+    r"(?:bid|proposal|quote|response|submittal|submission) (?:due date|deadline)|deadline (?:for|to) (?:submission|submittals?|bids?|proposals?|responses?|quotes?|submit)|"
+    r"(?:received|accepted) (?:until|by|no later than|on or before))\b",
+    re.I,
+)
+NOT_DUE_RX = re.compile(
+    r"question|inquir|clarification|pre-?bid|pre-?proposal|pre-?quote|walk-?through|site visit|complet|conclud|"
+    r"commenc|\bstart|\bbegin|substantial|valid|expir|contract (?:term|period)|\bterm\b|award|available|"
+    r"issu(?:e|ance)|published|posted|dated",
+    re.I,
+)
+EXTENDED_RX = re.compile(r"extend|postpon|revised|new (?:due|bid|opening|closing)|rescheduled", re.I)
+POSTED_RX = re.compile(
+    r"\b(?:date of issu(?:e|ance)|issue date|issued(?: on)?|date issued|release date|released(?: on)?|"
+    r"posted(?: on)?|publication date|published(?: in [^\n]{0,80}?)?(?: on)?|advertised(?: on)?)\s*[:\-]?\s*",
+    re.I,
+)
+GENERIC_TITLE_RX = re.compile(
+    r"^(?:(?:request for|invitation (?:to|for)|notice (?:to|of)|advertisement for|ad for|call for) (?:sealed )?"
+    r"(?:proposals?|bids?|quotes?|quotations?|qualifications?|bidders|bid letting)(?: (?:document|packet|notice)s?)?|"
+    r"bids?(?: ?(?:/|and|&) ?(?:requests? for proposals?|rfps?|rfqs?))?|bid (?:documents?|packet|package|notice|specs?)|"
+    r"rfps?|rfqs?|itbs?|ifbs?|legal notice|view notice|notice|public notice|document|specifications?)$",
+    re.I,
+)
+NON_PROCUREMENT_RX = re.compile(
+    r"(?:purchase|sale of|sell|offers? to sell)\s+(?:certain\s+)?(?:surplus\s+)?(?:city|village|county|district|town)?[- ]?"
+    r"(?:owned\s+)?(?:vacant\s+)?(?:land|property|real estate|parcels?)",
+    re.I,
+)
+SOLICITATION_HEADING_RX = re.compile(
+    r"^(?:request for (?:sealed )?(?:proposals?|bids?|quotes?|quotations?|qualifications?)|invitation (?:to|for) (?:bids?|bidders)|"
+    r"notice to (?:bidders|contractors)|advertisement for bids?|(?:legal )?notice (?:of|for) (?:request for )?(?:bids?|proposals?)|"
+    r"proposal request|request for bids|rf[pqi]|itb|ifb)\b",
+    re.I,
+)
+
 CONTRACT_NUMBER_RX = re.compile(
     r"\b(?:ITB|IFB|RFP|RFQ|RFI|Bid|Solicitation)\s*(?:No\.?|Number|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-./]{0,24}[A-Z0-9])(?![A-Z0-9])",
     re.I,
@@ -227,7 +268,7 @@ def pdf_bytes_to_text(data: bytes) -> str:
 
 
 def clean_text(text: str) -> str:
-    text = text.replace("\xa0", " ")
+    text = text.replace("\xa0", " ").replace("\u200b", "").replace("\ufeff", "")
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n\s*\n+", "\n\n", text)
     return text.strip()
@@ -246,17 +287,74 @@ def parse_date(raw: str) -> Optional[date]:
     return None
 
 
+def _dates_after(rx, text: str, today: date, window: int) -> List[Tuple[int, date, str]]:
+    out = []
+    for m in rx.finditer(text):
+        d = DATE_RX.search(text[m.end():m.end() + window])
+        if not d:
+            continue
+        parsed = parse_date(d.group(1))
+        if parsed and date(2000, 1, 1) <= parsed <= today + timedelta(days=400):
+            line_start = max(text.rfind("\n", 0, m.start()), text.rfind(". ", 0, m.start()))
+            before = text[max(line_start, m.start() - 80):m.start()]
+            between = text[m.end():m.end() + d.start()]
+            out.append((m.start(), parsed, before, f"{m.group(0)} {between}"))
+    return out
+
+
 def find_due_date(text: str, today: date) -> Optional[date]:
-    """Latest plausible date written near due/closing language."""
-    found: List[date] = []
-    for m in DUE_CONTEXT_RX.finditer(text):
-        window = text[m.end():m.end() + 160]
-        d = DATE_RX.search(window)
-        if d:
-            parsed = parse_date(d.group(1))
-            if parsed and date(2000, 1, 1) <= parsed <= today + timedelta(days=400):
-                found.append(parsed)
-    return max(found) if found else None
+    """Submission deadline: the first explicit due/closing statement (an extension wins).
+
+    Completion, question, pre-bid and contract-term dates are ignored.
+    """
+    strong = [(d, f"{before} {after}") for _, d, before, after in _dates_after(STRONG_DUE_RX, text, today, 120)
+              if not NOT_DUE_RX.search(before[-60:])]
+    extended = [d for d, ctx in strong if EXTENDED_RX.search(ctx)]
+    if extended:
+        return max(extended)
+    if strong:
+        return strong[0][0]
+    weak = [d for _, d, before, after in _dates_after(DUE_CONTEXT_RX, text, today, 120)
+            if not NOT_DUE_RX.search(f"{before} {after}")]
+    return weak[0] if weak else None
+
+
+def find_posted_date(text: str, today: date) -> Optional[date]:
+    for _, d, _, _ in _dates_after(POSTED_RX, text[:6000], today, 40):
+        if d <= today:
+            return d
+    return None
+
+
+def clean_title(title: str) -> str:
+    title = re.sub(r"\s+", " ", title or "").strip()
+    title = re.sub(r"\s*\((?:pdf|opens in a new (?:tab|window))[^)]*\)", "", title, flags=re.I)
+    title = re.sub(r"\s*[–—-]\s*(?:bidnet|demandstar|bonfire)\s*$", "", title, flags=re.I)
+    title = re.sub(r"\s*[–—-]\s*due\s+[A-Za-z]+\.? \d{1,2},? \d{4}.*$", "", title, flags=re.I)
+    title = re.sub(r"^(?:\.?pdf\s+)?\d{4}-\d{2}-\d{2}\s+", "", title, flags=re.I)
+    return title.strip(" -–—|:")
+
+
+def title_from_text(text: str) -> str:
+    """'<heading> – <subject>' from the first solicitation heading in an official document."""
+    lines = [ln.strip(" \u200b\t") for ln in text[:4000].splitlines()]
+    lines = [ln for ln in lines if ln]
+    for i, ln in enumerate(lines[:60]):
+        if not SOLICITATION_HEADING_RX.match(ln):
+            continue
+        head = re.sub(r"\s+", " ", ln)[:120]
+        subject = []
+        for nxt in lines[i + 1:i + 6]:
+            if re.fullmatch(r"(?i)for|to|of|the", nxt):
+                continue
+            if DATE_RX.search(nxt) or re.search(r"(?i)\b(no\.|number|#|due|issued?|date|page \d|\d{3}[-.)]\d{3})", nxt) or len(subject) >= 2:
+                break
+            subject.append(nxt)
+        if len(head) > 40 and not subject:
+            return head
+        if subject:
+            return f"{head} – {' '.join(subject)}"[:200]
+    return ""
 
 
 def fmt_date(d: Optional[date]) -> str:
@@ -300,16 +398,22 @@ def build_notice(
     """Return {"payload": ..., "reject": reason or None}."""
     text = clean_text(text or "")
     due = due or find_due_date(text, today)
+    posted = posted or find_posted_date(text, today)
+    title = clean_title(title)
+    if not title or GENERIC_TITLE_RX.match(title) or re.fullmatch(r"[\W\d_]+", title):
+        title = title_from_text(text) or title
     reject = None
     if status and status.lower() not in ("open", "active"):
         reject = "closed"
-    elif due and due < today:
+    elif (due and due < today) or (posted and posted < today - timedelta(days=365)):
         reject = "expired"
+    elif NON_PROCUREMENT_RX.search(f"{title}\n{text[:1500]}"):
+        reject = "not_procurement"
     elif len(text) < MIN_DESCRIPTION_CHARS:
         reject = "needs_ocr" if description_source == "pdf_text" and len(text) < 50 else "no_description"
     elif not due:
         reject = "no_due_date"
-    title = re.sub(r"\s+", " ", title or "").strip()[:300]
+    title = title[:300]
     payload = {
         "source": SOURCE_LABEL,
         "source_unit_code": row.get("Code", ""),
@@ -532,11 +636,28 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
         notice = notice_from_html(row, page[0], url, fetcher, today, base_url=page[1]) if page else None
         if notice:
             notices.append(notice)
-    if not notices and not pdfs and not details:
+    if not notices and not pdfs and not details and is_single_notice_page(html):
         notice = notice_from_html(row, html, final_url, fetcher, today)
         if notice:
             notices.append(notice)
     return notices
+
+
+LISTING_TITLE_RX = re.compile(
+    r"opportunit|bids?\s*(?:&|and|/|,)|(?:open|current|active) (?:bids|solicitations)|purchasing|procurement|"
+    r"bid information|business|vendors?|solicitations$|^bids?$|^rfps?$|notices",
+    re.I,
+)
+
+
+def is_single_notice_page(html: str) -> bool:
+    """A bids URL that is itself one solicitation, not a listing page with nothing linked."""
+    soup = page_soup(html)
+    h1 = soup.find("h1")
+    title = h1.get_text(" ", strip=True) if h1 else ""
+    if not title or LISTING_TITLE_RX.search(title) or GENERIC_TITLE_RX.match(clean_title(title)):
+        return False
+    return bool(STRONG_DUE_RX.search(main_text(soup)))
 
 
 # ---------------------------------------------------------------------------
@@ -587,7 +708,43 @@ def collect_local_candidates(
         report = evaluate_source(row, notices)
         accepted.extend(report.pop("accepted"))
         reports.append(report)
-    return accepted, reports
+    return dedupe_across_sources(accepted), reports
+
+
+def _canonical_url(url: str) -> str:
+    p = urlparse(url or "")
+    return f"{p.netloc.lower().removeprefix('www.')}{p.path.rstrip('/').lower()}?{p.query.lower()}"
+
+
+def _norm_title(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (title or "").lower())
+
+
+def dedupe_across_sources(payloads: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """One payload per solicitation when several registry units list the same notice.
+
+    Same document/detail URL, or same title + due date + city, is the same notice;
+    the copy whose listing page is on the document's own host wins.
+    """
+    def own_host(p):
+        doc = urlparse(p.get("primary_document_url") or p.get("detail_url") or "").netloc.lower().removeprefix("www.")
+        page = urlparse(p.get("bids_page_url") or "").netloc.lower().removeprefix("www.")
+        return 0 if doc and doc == page else 1
+
+    kept: List[Dict[str, Any]] = []
+    seen: set = set()
+    for p in sorted(payloads, key=own_host):
+        keys = {"u:" + _canonical_url(p.get("primary_document_url") or p.get("detail_url"))}
+        if p.get("detail_url"):
+            keys.add("u:" + _canonical_url(p["detail_url"]))
+        if _norm_title(p.get("title")):
+            keys.add(f"t:{_norm_title(p['title'])}|{p.get('due_date')}|{(p.get('city') or '').lower()}")
+        if keys & seen:
+            continue
+        seen |= keys
+        kept.append(p)
+    order = {id(p): i for i, p in enumerate(payloads)}
+    return sorted(kept, key=lambda p: order[id(p)])
 
 
 def existing_due_dates(client, keys: List[str], collection: str) -> Dict[str, str]:

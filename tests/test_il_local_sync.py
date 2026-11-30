@@ -322,3 +322,49 @@ def test_redirected_detail_keeps_listed_identity():
     [n] = L.fetch_source(row, fetcher, TODAY)
     assert n["payload"]["point_key"] == f"il-local:049/010/32:{listed}"
     assert n["payload"]["document_urls"][0]["url"] == final + "itb.pdf"
+
+
+def test_due_date_prefers_submission_over_completion_and_questions():
+    from datetime import date
+    text = ("Questions due by March 1, 2027.\nProposals are due no later than March 10, 2027 at 2:00 PM.\n"
+            "All work shall be completed no later than December 31, 2027.")
+    assert L.find_due_date(text, date(2027, 1, 5)) == date(2027, 3, 10)
+
+
+def test_due_date_extension_wins():
+    from datetime import date
+    text = "Bids due February 2, 2027. Addendum 1: the bid due date is extended to February 9, 2027."
+    assert L.find_due_date(text, date(2027, 1, 5)) == date(2027, 2, 9)
+
+
+def test_generic_title_replaced_from_pdf_heading():
+    assert L.title_from_text("REQUEST FOR BIDS\n\u200b\nfor\nApparatus Bay Painting\nBid No. 26-01") == \
+        "REQUEST FOR BIDS – Apparatus Bay Painting"
+
+
+def test_property_sale_is_not_procurement():
+    from datetime import date
+    row = {"Code": "X", "UnitName": "Village", "City": "Town", "County": "C", "ZIP": "60000"}
+    text = "The Village invites offers to purchase village-owned vacant land. Bids due March 3, 2027. " + "x " * 200
+    n = L.build_notice(row, native_id="u", title="Notice", text=text, description_source="pdf_text",
+                       detail_url="https://a.gov/x.pdf", documents=[], today=date(2027, 1, 5))
+    assert n["reject"] == "not_procurement"
+
+
+def test_dedupe_across_sources_keeps_owner_copy():
+    a = {"title": "Roof Repair", "due_date": "2027-03-01", "city": "Elgin",
+         "primary_document_url": "https://www.elgin.gov/doc.pdf", "detail_url": "https://www.elgin.gov/doc.pdf",
+         "bids_page_url": "https://county.gov/bids", "point_key": "il-local:A:1"}
+    b = dict(a, primary_document_url="https://elgin.gov/doc.pdf", bids_page_url="https://elgin.gov/bids",
+             point_key="il-local:B:1")
+    c = dict(a, title="Snow Removal", primary_document_url="https://elgin.gov/s.pdf", detail_url="https://elgin.gov/s.pdf")
+    kept = L.dedupe_across_sources([a, b, c])
+    assert [p["point_key"] for p in kept] == ["il-local:B:1", "il-local:A:1"] or len(kept) == 2
+    assert {p["bids_page_url"] for p in kept if p["title"] == "Roof Repair"} == {"https://elgin.gov/bids"}
+
+
+def test_listing_page_is_not_a_notice():
+    listing = "<html><body><h1>Bid/RFP/RFI Opportunities</h1><main>Proposals are due March 3, 2027. " + "x " * 200 + "</main></body></html>"
+    single = "<html><body><h1>Roof Replacement at Station 2</h1><main>Sealed bids will be received until March 3, 2027. " + "x " * 200 + "</main></body></html>"
+    assert not L.is_single_notice_page(listing)
+    assert L.is_single_notice_page(single)
