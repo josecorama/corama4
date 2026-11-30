@@ -354,7 +354,7 @@ def title_from_text(text: str) -> str:
             if re.fullmatch(r"(?i)for|to|of|the", nxt) or (nxt.endswith(":") and re.search(r"(?i)following|accepting|project", nxt)):
                 continue
             nxt = re.sub(r"(?i)^project(?: name| title)?:\s*", "", nxt)
-            if len(nxt) > 90 or re.match(r"(?i)(?:the|this|notice is|sealed|public notice)\b", nxt) or re.match(
+            if len(nxt) > 90 or re.match(r"(?i)(?:(?:the|this)\b.*\b(?:is|are|will|shall|hereby|invites?)\b|notice is|sealed|public notice)", nxt) or re.match(
                 r"(?i)\d+\s.*\b(?:road|rd|street|st|avenue|ave|drive|dr|blvd|lane|ln|parkway|pkwy|highway|hwy)\.?$", nxt
             ):
                 break
@@ -425,7 +425,7 @@ def build_notice(
         reject = "expired"
     elif NON_PROCUREMENT_RX.search(f"{title}\n{text[:1500]}") or re.search(
             r"(?i)tabu\w*|bid results|award(?:ed)? (?:notice|recommendation)|^minutes\b|(?:pre-?bid|pre-?proposal|pre-?submittal|board) (?:meeting )?minutes\b|meeting minutes\s*(?:$|[-–—:(])|"
-            r"pre-?(?:bid|proposal) (?:presentation|slides)|\b(?:announces|releases?|press release)\b", title):
+            r"pre-?(?:bid|proposal) (?:presentation|slides)|\b(?:press|news) release\b|\b(?:announces?|releases?)\s+(?:an?\s+|the\s+)?(?:rfps?|rfqs?|ifbs?|bids?|requests?)\b", title):
         reject = "not_procurement"
     elif len(text) < MIN_DESCRIPTION_CHARS:
         reject = "needs_ocr" if description_source == "pdf_text" and len(text) < 50 else "no_description"
