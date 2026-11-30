@@ -426,3 +426,12 @@ def test_standalone_page_titled_bids():
     page = "<html><body><h1>Salt Dome Construction Bids</h1><main>Sealed bids will be received until March 3, 2027. " + "x " * 200 + "</main></body></html>"
     assert L.is_single_notice_page(page)
     assert not L.is_single_notice_page(page.replace("Salt Dome Construction Bids", "Public Bids"))
+
+
+def test_minutes_service_bid_kept():
+    from datetime import date
+    row = {"Code": "X", "UnitName": "V", "City": "T", "County": "C", "ZIP": "1"}
+    kw = dict(native_id="u", text="Bids due March 3, 2027. " + "x " * 200, description_source="pdf_text",
+              detail_url="https://a.gov/x.pdf", documents=[], today=date(2027, 1, 5))
+    assert L.build_notice(row, title="Meeting Minutes Transcription Services", **kw)["reject"] is None
+    assert L.build_notice(row, title="Pre-Bid Meeting Minutes", **kw)["reject"] == "not_procurement"
