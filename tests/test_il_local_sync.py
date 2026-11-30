@@ -368,3 +368,17 @@ def test_listing_page_is_not_a_notice():
     single = "<html><body><h1>Roof Replacement at Station 2</h1><main>Sealed bids will be received until March 3, 2027. " + "x " * 200 + "</main></body></html>"
     assert not L.is_single_notice_page(listing)
     assert L.is_single_notice_page(single)
+
+
+def test_extension_from_to_uses_new_date():
+    from datetime import date
+    text = "Addendum 2: the proposal due date has been extended from March 1, 2027 to March 15, 2027."
+    assert L.find_due_date(text, date(2027, 1, 5)) == date(2027, 3, 15)
+
+
+def test_shared_attachment_does_not_merge_distinct_bids():
+    base = {"due_date": "2027-03-01", "city": "Elgin", "primary_document_url": "https://elgin.gov/insurance.pdf",
+            "bids_page_url": "https://elgin.gov/bids"}
+    a = dict(base, title="Roof Repair", detail_url="https://elgin.gov/bids/roof", point_key="k1")
+    b = dict(base, title="Snow Removal", detail_url="https://elgin.gov/bids/snow", point_key="k2")
+    assert len(L.dedupe_across_sources([a, b])) == 2
