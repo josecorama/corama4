@@ -8,7 +8,7 @@ upsert logic is shared with ``sam_gov_sync.ingest_payloads``.
 import logging
 import os
 from datetime import date, datetime
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from qdrant_client import QdrantClient
 

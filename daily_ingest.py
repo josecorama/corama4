@@ -31,7 +31,7 @@ import logging
 import argparse
 from html import escape
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 try:
     from dotenv import load_dotenv
@@ -113,9 +113,18 @@ def send_mail(recipients: List[str], subject: str, html_body: str) -> None:
             log.error("Failed to send email to %s: %s", r, err)
 
 
+def enabled_sources(raw: Optional[str] = None) -> Tuple[str, ...]:
+    """Sources from ``INGEST_SOURCES`` (comma-separated sam,bidbuy)."""
+    raw = os.getenv("INGEST_SOURCES", "sam,bidbuy") if raw is None else raw
+    return tuple(dict.fromkeys(
+        s.strip().lower() for s in raw.split(",") if s.strip().lower() in {"sam", "bidbuy"}
+    ))
+
+
 def run_propose(limit: int, states: List[str], recipients: List[str],
                 base_url: str, send_email: bool,
-                sources: Tuple[str, ...] = ("sam", "bidbuy")) -> int:
+                sources: Optional[Tuple[str, ...]] = None) -> int:
+    sources = enabled_sources() if sources is None else sources
     candidates, fetched, skipped = collect_candidates(limit, states, sources)
 
     # Expiry cleanup is safe to run without approval (keeps the DB fresh)
@@ -248,10 +257,7 @@ def main() -> int:
     states = [s.strip().upper() for s in args.states.split(",") if s.strip()]
     recipients = [e.strip() for e in args.email.split(",") if e.strip()]
     send_email = not args.no_email and os.getenv("INGEST_SEND_EMAIL", "true").lower() == "true"
-    sources = tuple(dict.fromkeys(
-        source.strip().lower() for source in args.sources.split(",")
-        if source.strip().lower() in {"sam", "bidbuy"}
-    ))
+    sources = enabled_sources(args.sources)
     if not sources:
         parser.error("--sources must include sam and/or bidbuy")
 
