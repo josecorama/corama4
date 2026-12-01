@@ -446,8 +446,6 @@ def bidbuy_filter_reason(detail: Dict[str, Any]) -> Optional[str]:
         return "amendment_or_change_order"
     if re.search(r"\bexempt(?:\s+notice)?\b", normalized):
         return "exempt_notice"
-    if re.search(r"\bemergency\b|\bsole\s*source\b", normalized):
-        return "emergency_or_sole_source"  # notice of an award already made, not open for bids
     title = _text(detail.get("Description") or detail.get("title"))
     title = re.sub(r"[_/:-]+", " ", title.lower())
     title = re.sub(r"\s+", " ", title).strip()
@@ -457,6 +455,8 @@ def bidbuy_filter_reason(detail: Dict[str, Any]) -> Optional[str]:
         return "amendment_or_change_order"
     if re.search(r"\bexempt\s+notice\b", title):
         return "exempt_notice"
+    if re.search(r"\bemergency\b|\bsole\s*source\b", normalized):
+        return "emergency_or_sole_source"  # notice of an award already made, not open for bids
     return None
 
 

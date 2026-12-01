@@ -139,7 +139,7 @@ def test_bidbuy_actionability_keeps_solicitations_and_filters_notice_families():
         ("43 - Emergency - Final Cost", False),
         ("15 - Request for Proposal (RFP)", True),
         ("55 - Amendment/Change Order (Increase or No Dollar)", False),
-        ("35 - Sole Source", True),
+        ("35 - Sole Source", False),
         ("65 - Exempt Notice", False),
     )
     for type_code, expected in cases:
