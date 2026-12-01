@@ -210,3 +210,12 @@ def test_listing_status_filter_applies_to_partial_ajax_pages():
     doc_ids, _ = parse_listing_page(partial)
     assert "27-482DPH-PREPD-B-53748" not in doc_ids
     assert len(doc_ids) == 24
+
+
+def test_emergency_and_sole_source_notices_are_not_actionable():
+    from bidbuy_client import bidbuy_filter_reason
+
+    assert bidbuy_filter_reason({"Type Code": "11 - Emergency"}) == "emergency_or_sole_source"
+    assert bidbuy_filter_reason({"Type Code": "Emergency Extension"}) == "emergency_or_sole_source"
+    assert bidbuy_filter_reason({"Type Code": "Sole Source"}) == "emergency_or_sole_source"
+    assert bidbuy_filter_reason({"Type Code": "Invitation for Bid (IFB)"}) is None
