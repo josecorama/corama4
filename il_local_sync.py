@@ -22,6 +22,7 @@ import logging
 import os
 import re
 import socket
+import threading
 import time
 import uuid
 from datetime import date, datetime, timedelta
@@ -272,7 +273,15 @@ def _tessdata() -> Optional[str]:
     return None
 
 
+_OCR_LOCK = threading.Lock()  # MuPDF/Tesseract OCR is not safe to run concurrently
+
+
 def _ocr_pages(doc) -> str:
+    with _OCR_LOCK:
+        return _ocr_pages_locked(doc)
+
+
+def _ocr_pages_locked(doc) -> str:
     out = []
     tessdata = _tessdata()
     for i in range(min(doc.page_count, OCR_MAX_PAGES)):
