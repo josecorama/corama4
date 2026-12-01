@@ -42,6 +42,7 @@ SOURCE_MIN_PASS_RATE = 0.8
 MAX_NOTICES_PER_SOURCE = 12
 MAX_PDF_BYTES = 20 * 1024 * 1024
 MAX_PDF_PAGES = 30
+OCR_MAX_PAGES = int(os.getenv("IL_LOCAL_OCR_MAX_PAGES", "6"))
 HTTP_TIMEOUT = 20
 MAX_REDIRECTS = 5
 USER_AGENT = "Mozilla/5.0 (compatible; CORAMA-bids/1.0; +https://corama.ai)"
@@ -259,12 +260,58 @@ class Fetcher:
         return pdf_bytes_to_text(resp.content)
 
 
+class OcrText(str):
+    """PDF text recovered by OCR from a scanned document (marked for the reviewer)."""
+
+
+def _tessdata() -> Optional[str]:
+    for path in (os.getenv("TESSDATA_PREFIX"), "/usr/share/tesseract-ocr/5/tessdata",
+                 "/usr/share/tesseract-ocr/4.00/tessdata", "/usr/share/tessdata"):
+        if path and os.path.isdir(path):
+            return path
+    return None
+
+
+def _ocr_pages(doc) -> str:
+    out = []
+    tessdata = _tessdata()
+    for i in range(min(doc.page_count, OCR_MAX_PAGES)):
+        try:
+            page = doc[i]
+            tp = page.get_textpage_ocr(dpi=300, full=True, language="eng", tessdata=tessdata)
+            out.append(page.get_text(textpage=tp))
+        except Exception as exc:  # tesseract missing or page failure: leave for review
+            log.warning("[IL Local] OCR unavailable: %s", exc)
+            return ""
+    text = clean_text("\n".join(out))
+    return text if ocr_text_is_readable(text) else ""
+
+
+def ocr_text_is_readable(text: str) -> bool:
+    """OCR of photos, maps or drawings yields mostly fragments; keep only prose-like output."""
+    tokens = text.split()
+    if len(tokens) < 40:
+        return False
+    words = [t for t in tokens if re.fullmatch(r"[A-Za-z][a-z]{2,}[.,;:]?", t)]
+    return len(words) / len(tokens) >= 0.5
+
+
 def pdf_bytes_to_text(data: bytes) -> str:
+    """Embedded PDF text; scanned PDFs (no text layer) go through Tesseract OCR."""
     import fitz  # PyMuPDF
 
     with fitz.open(stream=data, filetype="pdf") as doc:
         pages = [doc[i].get_text() for i in range(min(doc.page_count, MAX_PDF_PAGES))]
-    return clean_text("\n".join(pages))
+        text = clean_text("\n".join(pages))
+        if len(text) < 50 and os.getenv("IL_LOCAL_OCR", "true").lower() == "true":
+            ocr = _ocr_pages(doc)
+            if len(ocr) > len(text):
+                return OcrText(ocr)
+    return text
+
+
+def _pdf_source(text: str) -> str:
+    return "pdf_ocr" if isinstance(text, OcrText) else "pdf_text"
 
 
 def clean_text(text: str) -> str:
@@ -428,7 +475,7 @@ def build_notice(
             r"pre-?(?:bid|proposal) (?:presentation|slides)|\b(?:press|news) release\b|\b(?:announces?|releases?)\s+(?:(?:an?|the|new|its|their)\s+){0,2}(?:rfps?|rfqs?|ifbs?|bids?|requests?)\b", title):
         reject = "not_procurement"
     elif len(text) < MIN_DESCRIPTION_CHARS:
-        reject = "needs_ocr" if description_source == "pdf_text" and len(text) < 50 else "no_description"
+        reject = "needs_ocr" if description_source.startswith("pdf_") and len(text) < 50 else "no_description"
     elif not due:
         reject = "no_due_date"
     title = title[:300]
@@ -543,8 +590,8 @@ def fetch_civicplus(row, list_url, fetcher, today, limit, skip_ids) -> List[Dict
             for doc in info["documents"][:2]:
                 pdf = fetcher.pdf_text(doc["url"])
                 if pdf and len(pdf) >= MIN_DESCRIPTION_CHARS:
+                    source = _pdf_source(pdf)
                     text = f"{text}\n\n{pdf}".strip() if text and text.lower() != "see attached" else pdf
-                    source = "pdf_text"
                     break
         out.append(build_notice(
             row, native_id=native, title=f.get("Bid Title", ""), text=text, description_source=source,
@@ -598,7 +645,7 @@ def fetch_pdf_notices(row, pdf_links, page_url, fetcher, today, limit, skip_ids)
         if text and not BID_LANGUAGE_RX.search(text[:8000]) and not LINK_KEYWORD_RX.search(f"{anchor} {unquote(url)}"):
             continue  # a PDF on the bids page that is not a solicitation
         out.append(build_notice(
-            row, native_id=url, title=_anchor_title(anchor, url), text=text, description_source="pdf_text",
+            row, native_id=url, title=_anchor_title(anchor, url), text=text, description_source=_pdf_source(text),
             detail_url=url, documents=[{"name": _anchor_title(anchor, url), "url": url, "kind": "pdf"}],
             today=today,
         ))
@@ -625,7 +672,7 @@ def notice_from_html(row, html, url, fetcher, today, base_url: Optional[str] = N
     if len(text) < MIN_DESCRIPTION_CHARS and docs:
         pdf = fetcher.pdf_text(docs[0]["url"])
         if pdf:
-            text, source = f"{text}\n\n{pdf}".strip(), "pdf_text"
+            text, source = f"{text}\n\n{pdf}".strip(), _pdf_source(pdf)
     return build_notice(row, native_id=url, title=title, text=text, description_source=source,
                         detail_url=url, documents=docs, today=today)
 

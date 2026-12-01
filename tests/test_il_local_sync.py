@@ -506,3 +506,25 @@ def test_announces_new_rfp_rejected():
     kw = dict(native_id="u", text="Proposals due March 3, 2027. " + "x " * 200, description_source="html_detail",
               detail_url="https://a.gov/x", documents=[], today=date(2027, 1, 5))
     assert L.build_notice(row, title="Park District Announces New RFP for Mowing", **kw)["reject"] == "not_procurement"
+
+
+def test_ocr_text_readability_gate():
+    prose = ("The Board of Education will receive sealed bids for running track resurfacing "
+             "until two o'clock on the due date at the district office. ") * 4
+    assert L.ocr_text_is_readable(prose)
+    assert not L.ocr_text_is_readable("oD v5 © +7 Ow : ta = £5 eee = wy UV s WY © G E 8g " * 5)
+    assert not L.ocr_text_is_readable("Short text only")
+
+
+def test_scanned_pdf_uses_ocr_and_marks_source(monkeypatch):
+    import fitz
+    doc = fitz.open()
+    doc.new_page()
+    data = doc.tobytes()
+    text = ("Village of Example invitation to bid for snow removal services. Sealed bids "
+            "will be received until the stated deadline at the village hall office. ") * 4
+    monkeypatch.setattr(L, "_ocr_pages", lambda d: text)
+    out = L.pdf_bytes_to_text(data)
+    assert isinstance(out, L.OcrText) and L._pdf_source(out) == "pdf_ocr"
+    monkeypatch.setenv("IL_LOCAL_OCR", "false")
+    assert not isinstance(L.pdf_bytes_to_text(data), L.OcrText)
