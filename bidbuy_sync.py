@@ -27,9 +27,9 @@ def _get_qdrant_client() -> Optional[QdrantClient]:
     return QdrantClient(url=url, api_key=key)
 
 
-def _existing_doc_ids(client: QdrantClient, doc_ids: List[str]) -> Set[str]:
-    """Batch-check deterministic BidBuy IDs without modifying Qdrant."""
-    existing: Set[str] = set()
+def _existing_due_dates(client: QdrantClient, doc_ids: List[str]) -> Dict[str, str]:
+    """Stored ``due_date`` per already-ingested BidBuy doc id (read-only)."""
+    existing: Dict[str, str] = {}
     for start in range(0, len(doc_ids), 100):
         batch = doc_ids[start:start + 100]
         ids = [deterministic_bidbuy_uuid(doc_id) for doc_id in batch]
@@ -37,11 +37,11 @@ def _existing_doc_ids(client: QdrantClient, doc_ids: List[str]) -> Set[str]:
             points = client.retrieve(
                 collection_name=COLLECTION_NAME,
                 ids=ids,
-                with_payload=False,
+                with_payload=["due_date"],
                 with_vectors=False,
             )
-            found = {str(point.id) for point in points}
-            existing.update(doc_id for doc_id, point_id in zip(batch, ids) if point_id in found)
+            found = {str(point.id): (point.payload or {}).get("due_date") or "" for point in points}
+            existing.update({doc_id: found[pid] for doc_id, pid in zip(batch, ids) if pid in found})
         except Exception as exc:
             log.warning("[BidBuy Sync] Batch existence check failed: %s", exc)
     return existing
@@ -106,11 +106,12 @@ def fetch_new_payloads(
     if skip_existing and not client:
         log.warning("[BidBuy Sync] Qdrant unavailable; existing-record check skipped")
     doc_ids = [str(p.get("bidbuy_doc_id") or "") for p in payloads]
-    existing = _existing_doc_ids(client, doc_ids) if client else set()
+    existing = _existing_due_dates(client, doc_ids) if client else {}
+    # A known doc id is proposed again only when BidBuy changed its deadline.
     new_payloads = [
         _enrich_category(payload)
         for payload in payloads
-        if not (skip_existing and payload.get("bidbuy_doc_id") in existing)
+        if existing.get(payload.get("bidbuy_doc_id")) != (payload.get("due_date") or "")
     ]
     return new_payloads, fetched, fetched - len(new_payloads)
 
