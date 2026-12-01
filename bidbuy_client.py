@@ -88,7 +88,8 @@ def parse_listing_page(html: str) -> Tuple[List[str], Optional[int]]:
     escaped = html.replace("&amp;", "&")
     doc_ids = re.findall(r"bidDetail\.sda\?docId=([^&#\"'\\]+)", escaped)
     closed = set()
-    for row in BeautifulSoup(escaped, "html.parser").find_all("tr"):
+    markup = re.sub(r"<!\[CDATA\[|\]\]>", "", escaped)  # PrimeFaces partial responses
+    for row in BeautifulSoup(markup, "html.parser").find_all("tr"):
         cells = {td.get_text(" ", strip=True).lower() for td in row.find_all("td")}
         if cells & CLOSED_LISTING_STATUSES:
             closed.update(re.findall(r"bidDetail\.sda\?docId=([^&#\"'\\]+)", str(row)))

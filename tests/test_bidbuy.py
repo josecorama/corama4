@@ -202,3 +202,11 @@ def test_bidbuy_quality_gate_matches_local_rules():
     assert bidbuy_quality_reason({**ok, "due_date": "01/11/2026"}, today) == "expired"
     assert bidbuy_quality_reason({**ok, "due_date": None}, today) == "no_due_date"
     assert bidbuy_quality_reason({**ok, "location": "", "city": ""}, today) == "no_location"
+
+
+def test_listing_status_filter_applies_to_partial_ajax_pages():
+    html = (FIXTURES / "bidbuy_listing.html").read_text(encoding="utf-8")
+    partial = f'<partial-response><changes><update id="x"><![CDATA[{html}]]></update></changes></partial-response>'
+    doc_ids, _ = parse_listing_page(partial)
+    assert "27-482DPH-PREPD-B-53748" not in doc_ids
+    assert len(doc_ids) == 24
