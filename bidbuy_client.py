@@ -80,10 +80,19 @@ def _label_key(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", value.lower())
 
 
+CLOSED_LISTING_STATUSES = {"bid to po", "closed", "opened", "cancelled", "canceled"}
+
+
 def parse_listing_page(html: str) -> Tuple[List[str], Optional[int]]:
     """Extract detail document IDs and PrimeFaces row count from a listing."""
     escaped = html.replace("&amp;", "&")
     doc_ids = re.findall(r"bidDetail\.sda\?docId=([^&#\"'\\]+)", escaped)
+    closed = set()
+    for row in BeautifulSoup(escaped, "html.parser").find_all("tr"):
+        cells = {td.get_text(" ", strip=True).lower() for td in row.find_all("td")}
+        if cells & CLOSED_LISTING_STATUSES:
+            closed.update(re.findall(r"bidDetail\.sda\?docId=([^&#\"'\\]+)", str(row)))
+    doc_ids = [d for d in doc_ids if d not in closed]
     # Keep first appearance order while avoiding duplicated links in markup.
     doc_ids = list(dict.fromkeys(doc_ids))
     match = re.search(r"rowCount\s*:\s*(\d+)", html)
@@ -272,7 +281,7 @@ class BidBuyClient:
             if not response or response.status_code != 200:
                 continue
             page_ids, _ = parse_listing_page(response.text)
-            if not page_ids:
+            if not page_ids and "bidDetail.sda" not in response.text:
                 break
             ids.extend(page_ids)
             ids = list(dict.fromkeys(ids))

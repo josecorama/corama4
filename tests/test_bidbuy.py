@@ -59,7 +59,8 @@ def test_listing_pagination_fixture():
     html = (FIXTURES / "bidbuy_listing.html").read_text(encoding="utf-8")
     doc_ids, total = parse_listing_page(html)
     assert total == 142
-    assert len(doc_ids) == 25
+    assert len(doc_ids) == 24
+    assert "27-482DPH-PREPD-B-53748" not in doc_ids  # status "Bid to PO" (awarded)
     assert doc_ids[0] == "27-406AGR-ADMIN-B-53800"
 
 
