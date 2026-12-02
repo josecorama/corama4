@@ -32,6 +32,8 @@ from urllib.parse import unquote, urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
+from chicago_vcsearch import fetch_chicago, is_vcsearch
+
 log = logging.getLogger(__name__)
 
 SOURCE_LABEL = "Illinois Local"
@@ -673,11 +675,14 @@ def notice_from_html(row, html, url, fetcher, today, base_url: Optional[str] = N
     base_url = base_url or url
     soup = page_soup(html)
     headings = [h.get_text(" ", strip=True) for h in soup.find_all("h1")]
-    h1 = next((h for h in headings if h and not GENERIC_TITLE_RX.match(h)), headings[0] if headings else "")
+    h1 = headings[0] if headings else ""
+    if GENERIC_TITLE_RX.match(h1):
+        # e.g. "Bid Details" followed by "Contract No. ... - Request for Quote ..."; never an unrelated section heading.
+        h1 = next((h for h in headings[1:] if LINK_KEYWORD_RX.search(h) and not GENERIC_TITLE_RX.match(h)), h1)
     og = soup.find("meta", property="og:title")
     title = h1 or (og.get("content") if og else "") or title_from_url(url)
     text = main_text(soup)
-    if not BID_LANGUAGE_RX.search(f"{title}\n{text}"):
+    if not BID_LANGUAGE_RX.search(f"{title}\n{headings[0] if headings else ''}\n{text}"):
         return None
     docs = [
         {"name": _anchor_title(a.get_text(" ", strip=True), urljoin(base_url, a["href"])), "url": urljoin(base_url, a["href"]), "kind": "pdf"}
@@ -699,6 +704,8 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
     """All notices (accepted and rejected) found for one registry row."""
     skip_ids = skip_ids or set()
     bids_url = row["bids_url"]
+    if is_vcsearch(bids_url):
+        return fetch_chicago(row, fetcher, today, skip_ids, build_notice, pdf_bytes_to_text)
     list_url = civicplus_list_url(bids_url)
     if list_url:
         return fetch_civicplus(row, list_url, fetcher, today, limit, skip_ids)

@@ -546,3 +546,19 @@ def test_notice_links_keeps_content_inside_page_wide_form():
 def test_generic_detail_heading_is_skipped_for_title():
     assert L.GENERIC_TITLE_RX.match("Bid Details")
     assert not L.GENERIC_TITLE_RX.match("Contract No. 11.02.2026 - Request for Quote for Mitigation Bank Credits")
+
+
+class _NoFetch:
+    def pdf_text(self, url):
+        return None
+
+
+def test_generic_first_heading_uses_procurement_heading_only():
+    body = "<p>" + "Quotes are due January 15, 2027 at 2:00 PM. Scope of work: mitigation bank credits. " * 6 + "</p>"
+    row = {"Code": "049/000/00", "UnitName": "Lake", "Description": "County", "City": "Waukegan"}
+    html = f"<html><body><h1>Bid Details</h1><h1>Contract No. 11 - Request for Quote for Mitigation Credits</h1>{body}</body></html>"
+    n = L.notice_from_html(row, html, "https://x.org/bid/1", _NoFetch(), date(2026, 12, 2))
+    assert n["payload"]["title"].startswith("Contract No. 11")
+    html = f"<html><body><h1>Request for Quotes</h1><h1>News Release Archive</h1>{body}</body></html>"
+    n = L.notice_from_html(row, html, "https://x.org/bid/2", _NoFetch(), date(2026, 12, 2))
+    assert n is not None and n["payload"]["title"] != "News Release Archive"
