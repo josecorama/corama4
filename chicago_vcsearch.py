@@ -99,6 +99,15 @@ class SolicitationPdfs:
         self._pw.stop()
 
     def get(self, solicit_number: str) -> Optional[bytes]:
+        for _ in range(2):
+            data = self._download(solicit_number)
+            if data and data.rstrip().endswith(b"%%EOF"):
+                return data
+            log.warning("[Chicago] solicitation %s PDF incomplete (%s bytes), retrying", solicit_number,
+                        len(data or b""))
+        return None
+
+    def _download(self, solicit_number: str) -> Optional[bytes]:
         ctx = self._browser.new_context(accept_downloads=True)
         page = ctx.new_page()
         try:
@@ -107,7 +116,11 @@ class SolicitationPdfs:
             page.wait_for_selector("#PdfDocument", timeout=PDF_TIMEOUT_MS)
             with page.expect_download(timeout=PDF_TIMEOUT_MS) as dl:
                 page.click("#PdfDocument")
-            with open(dl.value.path(), "rb") as fh:
+            path, failure = dl.value.path(), dl.value.failure()
+            if failure:
+                log.warning("[Chicago] solicitation %s PDF download failed: %s", solicit_number, failure)
+                return None
+            with open(path, "rb") as fh:
                 return fh.read()
         except Exception as exc:
             log.warning("[Chicago] solicitation %s PDF unavailable: %s", solicit_number, exc)
