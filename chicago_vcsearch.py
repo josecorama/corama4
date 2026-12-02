@@ -116,6 +116,14 @@ class SolicitationPdfs:
             ctx.close()
 
 
+class _NoPdfs:
+    def get(self, solicit_number: str) -> Optional[bytes]:
+        return None
+
+    def __exit__(self, *exc):
+        pass
+
+
 def fetch_chicago(row, fetcher, today: date, skip_ids: set, build_notice: Callable[..., Dict[str, Any]],
                   pdf_to_text: Callable[[bytes], str], pdfs_factory=SolicitationPdfs,
                   limit: int = MAX_CHICAGO_NOTICES) -> List[Dict[str, Any]]:
@@ -130,8 +138,9 @@ def fetch_chicago(row, fetcher, today: date, skip_ids: set, build_notice: Callab
     try:
         pdfs = pdfs_factory().__enter__()
     except Exception as exc:
-        log.warning("[Chicago] headless browser unavailable, skipping: %s", exc)
-        return []
+        # Still report every open solicitation (rejected, no description) so the source is flagged for review.
+        log.warning("[Chicago] headless browser unavailable, solicitation PDFs skipped: %s", exc)
+        pdfs = _NoPdfs()
     try:
         for item in items:
             page = fetcher.html(item["detail_url"])

@@ -72,5 +72,6 @@ def test_fetch_chicago_without_pdf_is_rejected_not_invented():
 def test_fetch_chicago_skips_when_browser_missing():
     def broken():
         raise RuntimeError("no chromium")
-    assert C.fetch_chicago(ROW, FakeFetcher(), date(2026, 12, 2), set(), L.build_notice,
-                           lambda d: "", pdfs_factory=broken) == []
+    notices = C.fetch_chicago(ROW, FakeFetcher(), date(2026, 12, 2), set(), L.build_notice,
+                              lambda d: "", pdfs_factory=broken, limit=2)
+    assert notices and all(n["reject"] == "no_description" for n in notices)
