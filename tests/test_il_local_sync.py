@@ -528,3 +528,21 @@ def test_scanned_pdf_uses_ocr_and_marks_source(monkeypatch):
     assert isinstance(out, L.OcrText) and L._pdf_source(out) == "pdf_ocr"
     monkeypatch.setenv("IL_LOCAL_OCR", "false")
     assert not isinstance(L.pdf_bytes_to_text(data), L.OcrText)
+
+
+def test_notice_links_keeps_content_inside_page_wide_form():
+    links = "".join(f'<a href="/p{i}.html">Page {i}</a>' for i in range(5))
+    html = (
+        '<html><body><form id="Form">' + links
+        + '<a href="/Portals/0/2027-Waste-Recycling-Bid.pdf">2027 Waste &amp; Recycling Bid Notice</a>'
+        '</form><form><a href="/search.pdf">Search tips</a></form></body></html>'
+    )
+    pdfs, _ = L.notice_links(html, "https://www.example.org/bids")
+    urls = [u for u, _ in pdfs]
+    assert "https://www.example.org/Portals/0/2027-Waste-Recycling-Bid.pdf" in urls
+    assert "https://www.example.org/search.pdf" not in urls
+
+
+def test_generic_detail_heading_is_skipped_for_title():
+    assert L.GENERIC_TITLE_RX.match("Bid Details")
+    assert not L.GENERIC_TITLE_RX.match("Contract No. 11.02.2026 - Request for Quote for Mitigation Bank Credits")

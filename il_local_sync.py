@@ -107,7 +107,8 @@ GENERIC_TITLE_RX = re.compile(
     r"^(?:(?:request for|invitation (?:to|for)|notice (?:to|of)|advertisement for|ad for|call for) (?:sealed )?"
     r"(?:proposals?|bids?|quotes?|quotations?|qualifications?|bidders|bid letting)(?: (?:document|packet|notice)s?)?|"
     r"bids?(?: ?(?:/|and|&) ?(?:requests? for proposals?|rfps?|rfqs?))?|bid (?:documents?|packet|package|notice|specs?)|"
-    r"rfps?|rfqs?|itbs?|ifbs?|legal notice|view notice|notice|public notice|document|specifications?)$",
+    r"rfps?|rfqs?|itbs?|ifbs?|legal notice|view notice|notice|public notice|document|specifications?|"
+    r"(?:bid|solicitation|opportunity|project|rfp|rfq) (?:details?|information))$",
     re.I,
 )
 NON_PROCUREMENT_RX = re.compile(
@@ -435,8 +436,14 @@ def fmt_date(d: Optional[date]) -> str:
 
 def page_soup(html: str) -> BeautifulSoup:
     soup = BeautifulSoup(html, "lxml")
-    for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "svg"]):
+    for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "svg"]):
         tag.decompose()
+    for form in soup("form"):
+        # ASP.NET/DNN pages wrap the whole body in one <form>; drop only small (search/login) forms.
+        if len(form.find_all("a", href=True)) >= 5:
+            form.unwrap()
+        else:
+            form.decompose()
     return soup
 
 
@@ -665,9 +672,10 @@ def notice_from_html(row, html, url, fetcher, today, base_url: Optional[str] = N
     """``url`` is the notice identity; links resolve against ``base_url`` (final URL after redirects)."""
     base_url = base_url or url
     soup = page_soup(html)
-    h1 = soup.find("h1")
+    headings = [h.get_text(" ", strip=True) for h in soup.find_all("h1")]
+    h1 = next((h for h in headings if h and not GENERIC_TITLE_RX.match(h)), headings[0] if headings else "")
     og = soup.find("meta", property="og:title")
-    title = (h1.get_text(" ", strip=True) if h1 else "") or (og.get("content") if og else "") or title_from_url(url)
+    title = h1 or (og.get("content") if og else "") or title_from_url(url)
     text = main_text(soup)
     if not BID_LANGUAGE_RX.search(f"{title}\n{text}"):
         return None
