@@ -58,3 +58,21 @@ def test_steps_follow_enable_flags(monkeypatch):
     monkeypatch.setenv("IL_LOCAL_INGEST_ENABLED", "true")
     monkeypatch.setenv("PNI_LEADS_ENABLED", "false")
     assert [name for name, _ in ingest_worker.steps("2026-12-08")] == ["il_local"]
+
+
+def test_progress_write_failure_does_not_skip_sources(monkeypatch):
+    calls = []
+
+    class FlakyRef(FakeRef):
+        def update(self, data):
+            if "steps" in data and data["steps"]:
+                raise ConnectionError("firebase unavailable")
+            super().update(data)
+
+    db = FakeDb()
+    db.ref = FlakyRef()
+    monkeypatch.setattr(ingest_worker, "HOUR_UTC", 7)
+    monkeypatch.setattr(ingest_worker, "steps", lambda day: [
+        ("bidbuy", lambda: calls.append("bidbuy") or 0), ("il_local", lambda: calls.append("il_local") or 0)])
+    assert ingest_worker.run_once(db, NOW)
+    assert calls == ["bidbuy", "il_local"]

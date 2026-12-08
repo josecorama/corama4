@@ -106,6 +106,14 @@ def steps(day: str) -> List[Tuple[str, Callable[[], int]]]:
     return out
 
 
+def _record(ref, data: Dict) -> None:
+    """Progress is informational; a failed write must not stop the remaining sources."""
+    try:
+        ref.update(data)
+    except Exception as exc:
+        log.warning("[IL_INGEST] Could not record progress: %s", exc)
+
+
 def run_once(db, now: Optional[datetime] = None) -> bool:
     """Run today's Illinois ingest if it is due; each source runs even if an earlier one fails."""
     now = now or datetime.now(timezone.utc)
@@ -124,8 +132,8 @@ def run_once(db, now: Optional[datetime] = None) -> bool:
         except Exception as exc:
             log.error("[IL_INGEST] %s failed: %s", name, exc, exc_info=True)
             results[name] = f"error: {exc}"
-        ref.update({"steps": results})
-    ref.update({"finished_at": datetime.now(timezone.utc).isoformat()})
+        _record(ref, {"steps": results})
+    _record(ref, {"finished_at": datetime.now(timezone.utc).isoformat()})
     log.info("[IL_INGEST] Finished %s: %s", day, results)
     return True
 
