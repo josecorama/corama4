@@ -562,3 +562,25 @@ def test_generic_first_heading_uses_procurement_heading_only():
     html = f"<html><body><h1>Request for Quotes</h1><h1>News Release Archive</h1>{body}</body></html>"
     n = L.notice_from_html(row, html, "https://x.org/bid/2", _NoFetch(), date(2026, 12, 2))
     assert n is not None and n["payload"]["title"] != "News Release Archive"
+
+
+def test_partial_pdf_text_reads_first_pages_of_cut_off_download():
+    import fitz
+    from il_local_sync import partial_pdf_text, pdf_bytes_to_text
+
+    doc = fitz.open()
+    for i in range(15):
+        page = doc.new_page()
+        for j in range(20):
+            page.insert_text((50, 60 + j * 20), f"Page {i + 1} of the solicitation describes the work to be performed here.",
+                             fontsize=10)
+    full = doc.tobytes(deflate=True)
+    cut = full[: int(len(full) * 0.6)]
+    try:
+        assert pdf_bytes_to_text(cut) == ""
+    except Exception:
+        pass
+    text = partial_pdf_text(cut, max_pages=10)
+    assert "Page 1 of the solicitation describes the work" in text
+    assert "Page 10 of" in text and "Page 11 of" not in text
+    assert partial_pdf_text(b"%PDF-1.6 garbage") == ""
