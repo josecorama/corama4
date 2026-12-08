@@ -324,7 +324,8 @@ def pdf_bytes_to_text(data: bytes) -> str:
 
 _RAW_OBJ = re.compile(rb"(?<!\d)(\d+) 0 obj(.*?)endobj", re.S)
 _RAW_REF = re.compile(rb"(\d+) 0 R")
-_PDF_WORD = re.compile(rb"/?[^\s()<>\[\]{}/%]+|.", re.S)
+_PDF_WORD = re.compile(rb"/?[^\s\x00()<>\[\]{}/%]+|.", re.S)
+_PDF_HEX = re.compile(rb"<([0-9A-Fa-f\s]*)>")
 _PDF_ESCAPES = {b"n": b"\n", b"r": b"", b"t": b" ", b"b": b"", b"f": b"", b"(": b"(", b")": b")", b"\\": b"\\"}
 
 
@@ -353,8 +354,11 @@ def _content_text(stream: bytes) -> str:
     in_array, i, n = False, 0, len(stream)
     while i < n:
         c = stream[i:i + 1]
-        if c.isspace():
+        if c.isspace() or c == b"\x00":
             i += 1
+        elif c == b"%":  # comment runs to end of line
+            j = stream.find(b"\n", i)
+            i = n if j < 0 else j + 1
         elif c == b"(":  # literal string; unescaped parentheses nest
             depth, j = 1, i + 1
             while j < n and depth:
@@ -367,19 +371,24 @@ def _content_text(stream: bytes) -> str:
             operands.append(_pdf_literal(stream[i:j]))
             i = j
         elif c == b"<" and stream[i + 1:i + 2] != b"<":
-            j = stream.find(b">", i)
-            j = n if j < 0 else j
-            try:
-                operands.append(bytes.fromhex(stream[i + 1:j].decode("latin1")))
-            except ValueError:
-                pass
-            i = j + 1
+            m = _PDF_HEX.match(stream, i)
+            if m:
+                try:
+                    operands.append(bytes.fromhex(re.sub(rb"\s", b"", m.group(1)).decode()))
+                except ValueError:
+                    pass
+            i = m.end() if m else i + 1
         elif c in (b"[", b"]"):
             in_array = c == b"["
             i += 1
         else:
             tok = _PDF_WORD.match(stream, i).group()
             i += len(tok)
+            if tok == b"ID":  # inline image data runs to EI
+                j = stream.find(b"EI", i)
+                i = n if j < 0 else j + 2
+                operands = []
+                continue
             if re.fullmatch(rb"[-+]?(\d+\.?\d*|\.\d+)", tok):
                 if in_array and float(tok) < -200:  # TJ kerning this wide is a word space
                     operands.append(b" ")

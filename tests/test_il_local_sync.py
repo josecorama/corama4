@@ -592,3 +592,11 @@ def test_content_text_keeps_nested_parentheses_and_tj_word_spaces():
     stream = (b"BT /F1 10 Tf 50 700 Td (Bidders must submit (a) a bond and (b) insurance.) Tj "
               b"0 -12 Td [(Bid)-30(s are)-300(due) -250 (Friday)] TJ ET")
     assert _content_text(stream) == "Bidders must submit (a) a bond and (b) insurance.\nBids are due Friday"
+
+
+def test_content_text_survives_comments_inline_images_and_nul_separators():
+    from il_local_sync import _content_text
+
+    stream = (b"BT (Bids due) Tj\x00ET % a < comment\nBI /W 1 /H 1 ID \x01<(\xff EI "
+              b"BT (Scope of work) Tj ET")
+    assert _content_text(stream) == "Bids due\nScope of work"
