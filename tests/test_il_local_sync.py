@@ -584,3 +584,11 @@ def test_partial_pdf_text_reads_first_pages_of_cut_off_download():
     assert "Page 1 of the solicitation describes the work" in text
     assert "Page 10 of" in text and "Page 11 of" not in text
     assert partial_pdf_text(b"%PDF-1.6 garbage") == ""
+
+
+def test_content_text_keeps_nested_parentheses_and_tj_word_spaces():
+    from il_local_sync import _content_text
+
+    stream = (b"BT /F1 10 Tf 50 700 Td (Bidders must submit (a) a bond and (b) insurance.) Tj "
+              b"0 -12 Td [(Bid)-30(s are)-300(due) -250 (Friday)] TJ ET")
+    assert _content_text(stream) == "Bidders must submit (a) a bond and (b) insurance.\nBids are due Friday"

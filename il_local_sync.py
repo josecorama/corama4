@@ -324,7 +324,7 @@ def pdf_bytes_to_text(data: bytes) -> str:
 
 _RAW_OBJ = re.compile(rb"(?<!\d)(\d+) 0 obj(.*?)endobj", re.S)
 _RAW_REF = re.compile(rb"(\d+) 0 R")
-_PDF_TOKEN = re.compile(rb"\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f\s]*>|\[|\]|[A-Za-z'\"*]+|[^\s()<>\[\]]+", re.S)
+_PDF_WORD = re.compile(rb"/?[^\s()<>\[\]{}/%]+|.", re.S)
 _PDF_ESCAPES = {b"n": b"\n", b"r": b"", b"t": b" ", b"b": b"", b"f": b"", b"(": b"(", b")": b")", b"\\": b"\\"}
 
 
@@ -347,24 +347,55 @@ def _pdf_literal(tok: bytes) -> bytes:
 
 
 def _content_text(stream: bytes) -> str:
-    lines, line, pending = [], [], []
-    for tok in _PDF_TOKEN.findall(stream):
-        if tok.startswith(b"("):
-            pending.append(_pdf_literal(tok))
-        elif tok.startswith(b"<") and not tok.startswith(b"<<"):
+    lines: List[bytes] = []
+    line: List[bytes] = []
+    operands: List[bytes] = []
+    in_array, i, n = False, 0, len(stream)
+    while i < n:
+        c = stream[i:i + 1]
+        if c.isspace():
+            i += 1
+        elif c == b"(":  # literal string; unescaped parentheses nest
+            depth, j = 1, i + 1
+            while j < n and depth:
+                ch = stream[j:j + 1]
+                if ch == b"\\":
+                    j += 2
+                    continue
+                depth += 1 if ch == b"(" else -1 if ch == b")" else 0
+                j += 1
+            operands.append(_pdf_literal(stream[i:j]))
+            i = j
+        elif c == b"<" and stream[i + 1:i + 2] != b"<":
+            j = stream.find(b">", i)
+            j = n if j < 0 else j
             try:
-                pending.append(bytes.fromhex(tok[1:-1].decode()))
+                operands.append(bytes.fromhex(stream[i + 1:j].decode("latin1")))
             except ValueError:
                 pass
-        elif tok in (b"Tj", b"TJ", b"'", b'"'):
-            if tok in (b"'", b'"'):
-                lines.append(b"".join(line)); line = []
-            line.extend(pending); pending = []
-        elif tok in (b"Td", b"TD", b"T*", b"Tm", b"ET"):
-            if line:
-                lines.append(b"".join(line)); line = []
-        elif tok not in (b"[", b"]"):
-            pending = [] if not tok[:1].isdigit() and tok[:1] not in (b"-", b".") else pending
+            i = j + 1
+        elif c in (b"[", b"]"):
+            in_array = c == b"["
+            i += 1
+        else:
+            tok = _PDF_WORD.match(stream, i).group()
+            i += len(tok)
+            if re.fullmatch(rb"[-+]?(\d+\.?\d*|\.\d+)", tok):
+                if in_array and float(tok) < -200:  # TJ kerning this wide is a word space
+                    operands.append(b" ")
+            elif tok in (b"Tj", b"TJ", b"'", b'"'):
+                if tok in (b"'", b'"') and line:
+                    lines.append(b"".join(line))
+                    line = []
+                line.extend(operands)
+                operands = []
+            elif tok in (b"Td", b"TD", b"T*", b"Tm", b"ET"):
+                if line:
+                    lines.append(b"".join(line))
+                    line = []
+                operands = []
+            elif not in_array:
+                operands = []
     if line:
         lines.append(b"".join(line))
     return "\n".join(l.decode("cp1252", "replace") for l in lines)
