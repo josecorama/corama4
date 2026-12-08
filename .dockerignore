@@ -1,0 +1,12 @@
+.git
+**/__pycache__
+*.pyc
+frontend/node_modules
+frontend/dist
+uploads
+static/uploads
+capability_statements
+tests
+docs
+*.csv
+!sources/*.csv
