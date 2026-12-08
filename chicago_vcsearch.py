@@ -99,13 +99,16 @@ class SolicitationPdfs:
         self._pw.stop()
 
     def get(self, solicit_number: str) -> Optional[bytes]:
+        """Complete PDF bytes, else the largest cut-off download (its first pages can still be read)."""
+        best = None
         for _ in range(2):
             data = self._download(solicit_number)
             if data and data.rstrip().endswith(b"%%EOF"):
                 return data
-            log.warning("[Chicago] solicitation %s PDF incomplete (%s bytes), retrying", solicit_number,
-                        len(data or b""))
-        return None
+            log.warning("[Chicago] solicitation %s PDF incomplete (%s bytes)", solicit_number, len(data or b""))
+            if data and len(data) > len(best or b""):
+                best = data
+        return best
 
     def _download(self, solicit_number: str) -> Optional[bytes]:
         ctx = self._browser.new_context(accept_downloads=True)
@@ -139,7 +142,8 @@ class _NoPdfs:
 
 def fetch_chicago(row, fetcher, today: date, skip_ids: set, build_notice: Callable[..., Dict[str, Any]],
                   pdf_to_text: Callable[[bytes], str], pdfs_factory=SolicitationPdfs,
-                  limit: int = MAX_CHICAGO_NOTICES) -> List[Dict[str, Any]]:
+                  limit: int = MAX_CHICAGO_NOTICES,
+                  partial_pdf_to_text: Callable[[bytes], str] = lambda data: "") -> List[Dict[str, Any]]:
     got = fetcher.html(LIST_URL)
     if not got:
         return []
@@ -160,7 +164,7 @@ def fetch_chicago(row, fetcher, today: date, skip_ids: set, build_notice: Callab
             if not page:
                 continue
             f = parse_detail(page[0])
-            pdf_text, docs = "", []
+            pdf_text, docs, source = "", [], "pdf_text"
             if f.get("solicit_number"):
                 data = pdfs.get(f["solicit_number"])
                 try:
@@ -168,6 +172,9 @@ def fetch_chicago(row, fetcher, today: date, skip_ids: set, build_notice: Callab
                 except Exception as exc:
                     log.warning("[Chicago] solicitation %s PDF unreadable: %s", f["solicit_number"], exc)
                     pdf_text = ""
+                if data and not pdf_text:
+                    # Cut-off download: use the first pages that arrived; the link has the full PDF.
+                    pdf_text, source = partial_pdf_to_text(data), "pdf_partial"
                 docs = [{"name": f"Solicitation {f['solicit_number']}", "url": abstract_url(f["solicit_number"]),
                          "kind": "pdf"}]
             header = "\n".join(f"{k}: {f[k]}" for k in ("Department / Agency Name", "Procurement Type", "Category",
@@ -175,7 +182,7 @@ def fetch_chicago(row, fetcher, today: date, skip_ids: set, build_notice: Callab
             text = f"{header}\n\n{pdf_text}".strip() if pdf_text else ""
             out.append(build_notice(
                 row, native_id=item["spec"], title=f.get("Contract Name") or item["title"], text=text,
-                description_source="pdf_text" if pdf_text else "html_detail", detail_url=item["detail_url"],
+                description_source=source if pdf_text else "html_detail", detail_url=item["detail_url"],
                 documents=docs, today=today, due=_dt(f.get("Response Due Date", "")) or _dt(item["due"]),
                 posted=_dt(f.get("Advertisement Date", "")), status=f.get("Status") or item["status"],
             ))

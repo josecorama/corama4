@@ -75,3 +75,19 @@ def test_fetch_chicago_skips_when_browser_missing():
     notices = C.fetch_chicago(ROW, FakeFetcher(), date(2026, 12, 2), set(), L.build_notice,
                               lambda d: "", pdfs_factory=broken, limit=2)
     assert notices and all(n["reject"] == "no_description" for n in notices)
+
+
+def test_fetch_chicago_uses_first_pages_of_cut_off_pdf():
+    class CutPdfs(FakePdfs):
+        def get(self, n):
+            return b"%PDF-1.6 cut off"
+
+    def broken(data):
+        raise RuntimeError("no xref")
+
+    partial = "Solicitation scope " * 30
+    [n] = C.fetch_chicago(ROW, FakeFetcher(), date(2026, 12, 2), set(), L.build_notice, broken, pdfs_factory=CutPdfs,
+                          limit=1, partial_pdf_to_text=lambda data: partial)
+    assert n["reject"] is None
+    assert n["payload"]["description_source"] == "pdf_partial"
+    assert "Solicitation scope" in n["payload"]["description"]

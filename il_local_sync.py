@@ -322,6 +322,94 @@ def pdf_bytes_to_text(data: bytes) -> str:
     return text
 
 
+_RAW_OBJ = re.compile(rb"(?<!\d)(\d+) 0 obj(.*?)endobj", re.S)
+_RAW_REF = re.compile(rb"(\d+) 0 R")
+_PDF_TOKEN = re.compile(rb"\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f\s]*>|\[|\]|[A-Za-z'\"*]+|[^\s()<>\[\]]+", re.S)
+_PDF_ESCAPES = {b"n": b"\n", b"r": b"", b"t": b" ", b"b": b"", b"f": b"", b"(": b"(", b")": b")", b"\\": b"\\"}
+
+
+def _pdf_literal(tok: bytes) -> bytes:
+    body, out, i = tok[1:-1], bytearray(), 0
+    while i < len(body):
+        c = body[i:i + 1]
+        if c == b"\\" and i + 1 < len(body):
+            octal = re.match(rb"[0-7]{1,3}", body[i + 1:i + 4])
+            if octal:
+                out.append(int(octal.group(), 8) & 0xFF)
+                i += 1 + len(octal.group())
+                continue
+            out += _PDF_ESCAPES.get(body[i + 1:i + 2], b"")
+            i += 2
+            continue
+        out += c
+        i += 1
+    return bytes(out)
+
+
+def _content_text(stream: bytes) -> str:
+    lines, line, pending = [], [], []
+    for tok in _PDF_TOKEN.findall(stream):
+        if tok.startswith(b"("):
+            pending.append(_pdf_literal(tok))
+        elif tok.startswith(b"<") and not tok.startswith(b"<<"):
+            try:
+                pending.append(bytes.fromhex(tok[1:-1].decode()))
+            except ValueError:
+                pass
+        elif tok in (b"Tj", b"TJ", b"'", b'"'):
+            if tok in (b"'", b'"'):
+                lines.append(b"".join(line)); line = []
+            line.extend(pending); pending = []
+        elif tok in (b"Td", b"TD", b"T*", b"Tm", b"ET"):
+            if line:
+                lines.append(b"".join(line)); line = []
+        elif tok not in (b"[", b"]"):
+            pending = [] if not tok[:1].isdigit() and tok[:1] not in (b"-", b".") else pending
+    if line:
+        lines.append(b"".join(line))
+    return "\n".join(l.decode("cp1252", "replace") for l in lines)
+
+
+def partial_pdf_text(data: bytes, max_pages: int = 10) -> str:
+    """Text of the first pages of a PDF whose download was cut off (no trailer/xref to open it normally).
+
+    Walks the page tree through the objects that did arrive and decodes their content streams; returns ""
+    unless the recovered text reads as prose.
+    """
+    import zlib
+
+    try:
+        objs = {int(m.group(1)): m.group(2) for m in _RAW_OBJ.finditer(data)}
+        root = next((o for o in objs.values() if re.search(rb"/Type\s*/Catalog", o)), None)
+        pages_ref = re.search(rb"/Pages\s+(\d+) 0 R", root or b"")
+        stack, texts = [int(pages_ref.group(1))] if pages_ref else [], []
+        while stack and len(texts) < max_pages:
+            node = objs.get(stack.pop())
+            if node is None:
+                break
+            if re.search(rb"/Type\s*/Pages", node):
+                kids = re.search(rb"/Kids\s*\[(.*?)\]", node, re.S)
+                stack.extend(reversed([int(n) for n in _RAW_REF.findall(kids.group(1) if kids else b"")]))
+                continue
+            contents = re.search(rb"/Contents\s*(\[.*?\]|\d+ 0 R)", node, re.S)
+            page = []
+            for ref in _RAW_REF.findall(contents.group(1) if contents else b""):
+                obj = objs.get(int(ref)) or b""
+                raw = re.search(rb"stream\r?\n(.*)endstream", obj, re.S)
+                if not raw:
+                    continue
+                body = raw.group(1)
+                if b"/FlateDecode" in obj.split(b"stream", 1)[0]:
+                    body = zlib.decompressobj().decompress(body)
+                page.append(_content_text(body))
+            texts.append("\n".join(page))
+        text = clean_text("\n".join(texts))
+    except Exception as exc:
+        log.warning("[IL Local] Partial PDF unreadable: %s", exc)
+        return ""
+    return text if ocr_text_is_readable(text) else ""
+
+
 def _pdf_source(text: str) -> str:
     return "pdf_ocr" if isinstance(text, OcrText) else "pdf_text"
 
@@ -705,7 +793,8 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
     skip_ids = skip_ids or set()
     bids_url = row["bids_url"]
     if is_vcsearch(bids_url):
-        return fetch_chicago(row, fetcher, today, skip_ids, build_notice, pdf_bytes_to_text)
+        return fetch_chicago(row, fetcher, today, skip_ids, build_notice, pdf_bytes_to_text,
+                             partial_pdf_to_text=partial_pdf_text)
     list_url = civicplus_list_url(bids_url)
     if list_url:
         return fetch_civicplus(row, list_url, fetcher, today, limit, skip_ids)
