@@ -88,3 +88,11 @@ def test_issuing_entity_prefers_specific_and_trims_lead_words():
     }
     for (title, snippet), want in cases.items():
         assert P.extract_issuing_entity(title, snippet) == want, (title, snippet)
+
+
+def test_csv_cells_cannot_start_a_formula():
+    from public_notice_illinois.scraper import csv_safe
+    assert csv_safe("=HYPERLINK(\"http://x\")") == "'=HYPERLINK(\"http://x\")"
+    assert csv_safe("@SUM(A1)") == "'@SUM(A1)"
+    assert csv_safe("Village of Lake in the Hills") == "Village of Lake in the Hills"
+    assert csv_safe(True) is True
