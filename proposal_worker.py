@@ -64,7 +64,7 @@ from openai import OpenAI
 
 # Import shared category mapping module
 from category_mapping import map_payload_to_category, DASHBOARD_CATEGORIES
-from daily_ingest import run_propose, DEFAULT_DIGEST_EMAIL, DEFAULT_BASE_URL
+from daily_ingest import run_propose, run_propose_local, DEFAULT_DIGEST_EMAIL, DEFAULT_BASE_URL
 import capability_import_jobs
 
 # Worker configuration
@@ -2186,6 +2186,7 @@ def run_daily_ingest_once(db) -> bool:
     logger.info(f"[DAILY_INGEST] Starting daily ingest for {today} (limit={limit}, states={states or 'none'})")
     try:
         rc = run_propose(limit, states, recipients, base_url, send_email)
+        rc = max(rc, run_propose_local(recipients, base_url, send_email))
         state_ref.update({'finished_at': datetime.now(timezone.utc).isoformat(), 'status': 'ok' if rc == 0 else f'exit_{rc}'})
         logger.info(f"[DAILY_INGEST] Finished daily ingest for {today} (rc={rc})")
     except Exception as e:
