@@ -92,7 +92,7 @@ def parse_detail_text(html: str) -> str:
 
 # --- issuing entity ---------------------------------------------------------------------------
 
-_NAME_WORD = r"(?-i:[A-Z][A-Za-z.'\-]*)"
+_NAME_WORD = r"(?:(?-i:[A-Z][A-Za-z.'\-]*)|(?-i:in|the)\b)"  # lowercase in/the for "Lake in the Hills"
 _SUFFIX_TYPES = [
     (r"Community Unit School District|Community High School District|Community Consolidated School District|"
      r"Consolidated School District|Unit School District|High School District|Elementary School District|"
@@ -120,7 +120,24 @@ _STOP_WORDS = {"THE", "OF", "AND", "FOR", "BY", "NOTICE", "INVITATION", "TO", "B
                "CONSTRUCTION", "NOTICES", "DELINQUENT", "PROPERTIES", "RENOVATIONS", "INTERIOR", "AD", "AT", "IN", "ON", "FROM", "OFFICE", "SERVICES", "ILLINOIS", "IL"}
 
 
+def _join_in_the(words: List[str]) -> List[str]:
+    """Keep "X IN THE Y" as one name word when both neighbours are name words ("Lake in the Hills")."""
+    out: List[str] = []
+    i = 0
+    while i < len(words):
+        if (out and i + 2 < len(words) and words[i].upper() == "IN" and words[i + 1].upper() == "THE"
+                and out[-1].upper().strip(".,:;") not in _STOP_WORDS
+                and words[i + 2].upper().strip(".,:;") not in _STOP_WORDS):
+            out[-1] = " ".join([out[-1], words[i], words[i + 1], words[i + 2]])
+            i += 3
+        else:
+            out.append(words[i])
+            i += 1
+    return out
+
+
 def _after_last_stop(words: List[str]) -> List[str]:
+    words = _join_in_the(words)
     for i in range(len(words) - 1, -1, -1):
         if words[i].upper().strip(".,:;") in _STOP_WORDS:
             return words[i + 1:]
@@ -128,6 +145,7 @@ def _after_last_stop(words: List[str]) -> List[str]:
 
 
 def _until_stop(words: List[str]) -> List[str]:
+    words = _join_in_the(words)
     out = []
     for w in words:
         if w.upper().strip(".,:;") in _STOP_WORDS:
