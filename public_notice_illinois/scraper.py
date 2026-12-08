@@ -159,6 +159,13 @@ async def scrape(days: int = 7, keywords: List[str] = KEYWORDS, registry: Option
     return list(found.values())
 
 
+def csv_safe(value):
+    """Publisher text opened in a spreadsheet must not run as a formula."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def write_outputs(notices: List[PublicNotice], out_dir: str) -> None:
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "public_notices.jsonl"), "w", encoding="utf-8") as fh:
@@ -172,7 +179,7 @@ def write_outputs(notices: List[PublicNotice], out_dir: str) -> None:
             row = json.loads(n.model_dump_json())
             row["keywords"] = "; ".join(row["keywords"])
             row["also_published"] = "; ".join(f"{a['newspaper']} ({a['notice_id']})" for a in row["also_published"])
-            w.writerow(row)
+            w.writerow({k: csv_safe(v) for k, v in row.items()})
 
 
 def main() -> None:
