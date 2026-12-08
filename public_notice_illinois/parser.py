@@ -121,11 +121,12 @@ _STOP_WORDS = {"THE", "OF", "AND", "FOR", "BY", "NOTICE", "INVITATION", "TO", "B
 
 
 def _join_in_the(words: List[str]) -> List[str]:
-    """Keep "X IN THE Y" as one name word when both neighbours are name words ("Lake in the Hills")."""
+    """Keep a trailing "X IN THE Y" as one name word ("Lake in the Hills"); a mid-run "in the" is a location
+    phrase ("Improvements in the Fox Lake ...") and stays a stop."""
     out: List[str] = []
     i = 0
     while i < len(words):
-        if (out and i + 2 < len(words) and words[i].upper() == "IN" and words[i + 1].upper() == "THE"
+        if (out and i + 3 == len(words) and words[i].upper() == "IN" and words[i + 1].upper() == "THE"
                 and out[-1].upper().strip(".,:;") not in _STOP_WORDS
                 and words[i + 2].upper().strip(".,:;") not in _STOP_WORDS):
             out[-1] = " ".join([out[-1], words[i], words[i + 1], words[i + 2]])

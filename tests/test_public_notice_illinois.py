@@ -81,6 +81,8 @@ def test_issuing_entity_prefers_specific_and_trims_lead_words():
         ("ADVERTISEMENT FOR BIDS The Dixon Public Library will receive", "City of Dixon"): ("Dixon Public Library", "Library"),
         ("LEGAL NOTICE Village of Lake in the Hills Sealed bids", ""): ("Village of Lake in the Hills", "Village"),
         ("NOTICE The Lake in the Hills Park District will receive", ""): ("Lake in the Hills Park District", "Park District"),
+        ("Building Improvements in the Fox Lake Fire Protection District", ""):
+            ("Fox Lake Fire Protection District", "Fire Protection District"),
         ("SEALED BIDS IN THE VILLAGE OF HAMMOND", ""): ("Village of HAMMOND", "Village"),
         ("Article 1 — Notice to Bidders The Four Rivers Sanitation Authority (FRSA) will", ""): ("Four Rivers Sanitation Authority", "Other"),
     }
