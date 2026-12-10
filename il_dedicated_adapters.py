@@ -19,7 +19,7 @@ import logging
 import re
 from datetime import date, datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, quote_plus, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -401,13 +401,15 @@ def fetch_cdb(
         if trade and trade.lower() not in title.lower():
             title = f"{title} ({trade})"
         docs = [{"name": f"CDB {proj} Solicitation ({trade or 'PDF'})", "url": pdf_url, "kind": "pdf"}] if pdf_url else []
+        base_detail = pdf_url or row["bids_url"]
+        detail_url = f"{base_detail}{'&' if '?' in base_detail else '?'}trade={quote_plus(trade)}" if trade else base_detail
         out.append(build_notice(
             row,
             native_id=native_id,
             title=title,
             text=text,
             description_source=source,
-            detail_url=pdf_url or row["bids_url"],
+            detail_url=detail_url,
             documents=docs,
             today=today,
             due=due,

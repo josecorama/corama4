@@ -170,6 +170,17 @@ def test_fetch_cdb_reads_aem_json_and_pdf():
                         "meta": {"detailsLink": "/content/dam/soi/en/web/cdb/810-006-007.pdf"},
                     },
                     {
+                        "project": "810-006-007",
+                        "bidDate": "Tuesday, December 22, 2026 11:00 AM",
+                        "bidDateOnlyDate": "Tuesday, December 22, 2026",
+                        "desc": "Replace Flooring and HVAC Units",
+                        "city": "Galva",
+                        "county": "Henry",
+                        "trade": "Electrical",
+                        "estimate": "Less than $500,000",
+                        "meta": {"detailsLink": "/content/dam/soi/en/web/cdb/810-006-007.pdf"},
+                    },
+                    {
                         "project": "810-000-001",
                         "bidDateOnlyDate": "Tuesday, November 10, 2026",
                         "desc": "Expired project",
@@ -181,10 +192,12 @@ def test_fetch_cdb_reads_aem_json_and_pdf():
         pdf_map={pdf_url: LONG_BODY},
     )
     notices = L.fetch_source(row, fetcher, TODAY)
-    assert len(notices) == 1
-    assert notices[0]["reject"] is None
-    assert notices[0]["payload"]["due_date"] == "15/12/2026"
-    assert notices[0]["payload"]["primary_document_url"] == pdf_url
+    assert len(notices) == 2
+    assert all(n["reject"] is None for n in notices)
+    deduped = L.dedupe_across_sources([n["payload"] for n in notices])
+    assert len(deduped) == 2
+    assert {p["due_date"] for p in deduped} == {"15/12/2026", "22/12/2026"}
+    assert all(p["primary_document_url"] == pdf_url for p in deduped)
 
 
 def test_fetch_idot_wctb_skips_expired_and_canceled():
