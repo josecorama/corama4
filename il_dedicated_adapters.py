@@ -243,7 +243,7 @@ def fetch_will_county(
         if f"il-local:{row.get('Code', '')}:{url}" in skip_ids:
             continue
         pdf_txt = fetcher.pdf_text(url)
-        if not pdf_txt:
+        if pdf_txt is None:
             continue
         out.append(build_notice(
             row,

@@ -115,6 +115,27 @@ def test_fetch_will_county_skips_addenda_and_attachments():
     assert notices[0]["payload"]["description_source"] == "pdf_text"
 
 
+def test_fetch_will_county_unreadable_pdf_counts_against_pass_rate():
+    url = "https://willcounty.gov/County-Offices/Administration/Purchasing/Current-Bids"
+    row = {"Code": "099/000/00", "UnitName": "Will", "Description": "County",
+           "County": "Will", "City": "Joliet", "ZIP": "60432", "bids_url": url}
+    html = """
+    <html><body>
+      <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/10">2026-85 BAS System Replacement ITB.pdf</a>
+      <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/11">2026-86 Scanned Bid ITB.pdf</a>
+    </body></html>
+    """
+    u1 = "https://willcounty.gov/County-Offices/Administration/Purchasing/Current-Bids/FileId/10"
+    u2 = "https://willcounty.gov/County-Offices/Administration/Purchasing/Current-Bids/FileId/11"
+    fetcher = FakeFetcher(html_map={url: html}, pdf_map={u1: LONG_BODY, u2: ""})
+    notices = L.fetch_source(row, fetcher, TODAY)
+    assert len(notices) == 2
+    assert notices[1]["reject"] == "needs_ocr"
+    report = L.evaluate_source(row, notices)
+    assert report["review"] is True
+    assert report["pass_rate"] == 0.5
+
+
 def test_fetch_mwrd_uses_itb_pdf_and_detail_metadata():
     row = {"Code": "016/001/40", "UnitName": "MWRD", "Description": "Water Reclamation District",
            "County": "Cook", "City": "Chicago", "ZIP": "60611", "bids_url": D.MWRD_LIST_URL}
