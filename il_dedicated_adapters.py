@@ -145,55 +145,71 @@ def fetch_opengov(
     slug = opengov_slug(row.get("bids_url", ""))
     if not slug:
         return []
-    resp = fetcher.post(
-        f"{OPENGOV_API_BASE}/project/list",
-        json={"governmentCode": slug, "publicView": True, "limit": 50, "offset": 0},
-    )
-    if not resp:
-        return []
-    try:
-        projects = (resp.json() or {}).get("projects") or []
-    except Exception:
-        return []
 
+    page_size = 50
+    max_pages = 10
+    seen_pids: set = set()
     out: List[Dict[str, Any]] = []
-    for proj in projects:
+    for page in range(max_pages):
         if len(out) >= limit:
             break
-        if (proj.get("status") or "").lower() != "open" or proj.get("isPaused") or proj.get("comingSoon"):
-            continue
-        pid = str(proj.get("id") or "")
-        if not pid or f"il-local:{row.get('Code', '')}:{pid}" in skip_ids:
-            continue
-        due = _parse_iso_date(proj.get("proposalDeadline"))
-        if due and due < today:
-            continue
-        detail_data = fetcher.json(f"{OPENGOV_API_BASE}/project/{pid}") or proj
-        text = _opengov_text(detail_data)
-        portal_url = f"https://procurement.opengov.com/portal/{slug}/projects/{pid}"
-        docs: List[Dict[str, str]] = []
-        source = "html_detail"
-        doc_att = detail_data.get("documentAttachment")
-        if isinstance(doc_att, dict) and doc_att.get("url"):
-            docs.append({"name": f"{detail_data.get('title') or pid} (Solicitation PDF)", "url": portal_url, "kind": "pdf"})
-            if len(text) < 300:
-                pdf_txt = fetcher.pdf_text(doc_att["url"])
-                if pdf_txt:
-                    text = f"{text}\n\n{pdf_txt}".strip()
-                    source = "pdf_text"
-        out.append(build_notice(
-            row,
-            native_id=pid,
-            title=detail_data.get("title") or proj.get("title") or "",
-            text=text,
-            description_source=source,
-            detail_url=portal_url,
-            documents=docs,
-            today=today,
-            due=due or _parse_iso_date(detail_data.get("proposalDeadline")),
-            posted=_parse_iso_date(detail_data.get("releaseProjectDate") or detail_data.get("postedAt") or proj.get("releaseProjectDate")),
-            status="open",
-        ))
+        offset = page * page_size
+        resp = fetcher.post(
+            f"{OPENGOV_API_BASE}/project/list",
+            json={"governmentCode": slug, "publicView": True, "limit": page_size, "offset": offset},
+        )
+        if not resp:
+            break
+        try:
+            body = resp.json() or {}
+        except Exception:
+            break
+        projects = body.get("projects") or []
+        if not projects:
+            break
+
+        for proj in projects:
+            if len(out) >= limit:
+                break
+            if (proj.get("status") or "").lower() != "open" or proj.get("isPaused") or proj.get("comingSoon"):
+                continue
+            pid = str(proj.get("id") or "")
+            if not pid or pid in seen_pids or f"il-local:{row.get('Code', '')}:{pid}" in skip_ids:
+                continue
+            seen_pids.add(pid)
+            due = _parse_iso_date(proj.get("proposalDeadline"))
+            if due and due < today:
+                continue
+            detail_data = fetcher.json(f"{OPENGOV_API_BASE}/project/{pid}") or proj
+            text = _opengov_text(detail_data)
+            portal_url = f"https://procurement.opengov.com/portal/{slug}/projects/{pid}"
+            docs: List[Dict[str, str]] = []
+            source = "html_detail"
+            doc_att = detail_data.get("documentAttachment")
+            if isinstance(doc_att, dict) and doc_att.get("url"):
+                docs.append({"name": f"{detail_data.get('title') or pid} (Solicitation PDF)", "url": portal_url, "kind": "pdf"})
+                if len(text) < 300:
+                    pdf_txt = fetcher.pdf_text(doc_att["url"])
+                    if pdf_txt:
+                        text = f"{text}\n\n{pdf_txt}".strip()
+                        source = "pdf_text"
+            out.append(build_notice(
+                row,
+                native_id=pid,
+                title=detail_data.get("title") or proj.get("title") or "",
+                text=text,
+                description_source=source,
+                detail_url=portal_url,
+                documents=docs,
+                today=today,
+                due=due or _parse_iso_date(detail_data.get("proposalDeadline")),
+                posted=_parse_iso_date(detail_data.get("releaseProjectDate") or detail_data.get("postedAt") or proj.get("releaseProjectDate")),
+                status="open",
+            ))
+
+        total = body.get("count")
+        if len(projects) < page_size or (isinstance(total, int) and offset + len(projects) >= total):
+            break
     return out
 
 

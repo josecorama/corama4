@@ -94,6 +94,32 @@ def test_fetch_opengov_filters_open_and_extracts_sections():
     assert p["detail_url"] == "https://procurement.opengov.com/portal/naperville/projects/101"
 
 
+def test_fetch_opengov_paginates_past_closed_first_page():
+    row = {"Code": "016/440/32", "UnitName": "Schaumburg", "Description": "Village",
+           "County": "Cook", "City": "Schaumburg", "ZIP": "60193",
+           "bids_url": "https://procurement.opengov.com/portal/villageofschaumburg"}
+    page1 = [{"id": i, "title": f"Closed {i}", "status": "closed", "proposalDeadline": "2026-10-01T19:00:00.000Z"} for i in range(1, 51)]
+    page2 = [{"id": 501, "title": "Page 2 Open Bid", "status": "open", "proposalDeadline": "2027-01-20T19:00:00.000Z"}]
+
+    def _post(data=None, json=None):
+        offset = (json or {}).get("offset", 0)
+        return _Resp(data={"count": 51, "projects": page1 if offset == 0 else page2})
+
+    fetcher = FakeFetcher(
+        post_map={f"{D.OPENGOV_API_BASE}/project/list": _post},
+        json_map={
+            f"{D.OPENGOV_API_BASE}/project/501": {
+                "id": 501, "title": "Page 2 Open Bid", "proposalDeadline": "2027-01-20T19:00:00.000Z",
+                "summary": f"<p>{LONG_BODY}</p>",
+            },
+        },
+    )
+    notices = L.fetch_source(row, fetcher, TODAY)
+    assert len(notices) == 1
+    assert notices[0]["reject"] is None
+    assert notices[0]["payload"]["title"] == "Page 2 Open Bid"
+
+
 def test_fetch_will_county_skips_addenda_and_attachments():
     url = "https://willcounty.gov/County-Offices/Administration/Purchasing/Current-Bids"
     row = {"Code": "099/000/00", "UnitName": "Will", "Description": "County",
