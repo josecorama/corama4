@@ -103,6 +103,8 @@ def test_fetch_will_county_skips_addenda_and_attachments():
       <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/10">2026-85 BAS System Replacement ITB.pdf</a>
       <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/11">2026-85 BAS System Replacement Addendum #1.pdf</a>
       <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/12">2026-85 Attachment 1 - Controls.pdf</a>
+      <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/14">2026-85 Pre-Bid Meeting Minutes.pdf</a>
+      <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/15">2026-85 Supplemental Bid Package Notes.pdf</a>
       <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/13">2027-22 Pricing Sheet.xlsx</a>
     </body></html>
     """

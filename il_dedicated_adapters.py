@@ -40,7 +40,12 @@ MAX_DEDICATED_NOTICES = 40
 
 _WILL_SKIP_DOC_RX = re.compile(
     r"\b(?:addend(?:um|a)?|attachment\s+[a-z0-9]|prevailing\s+wage|pricing\s+sheet|"
-    r"drawings?|asbestos|tabulat|award|sign[\s_-]?in|bid\s+form|plan\s+holders?|q\s*&\s*a)\b",
+    r"drawings?|asbestos|tabulat|award|sign[\s_-]?in|bid\s+form|plan\s+holders?|q\s*&\s*a|"
+    r"pre[\s_-]?bid|minutes|bid\s+results?)\b",
+    re.I,
+)
+_WILL_PRIMARY_DOC_RX = re.compile(
+    r"\b(?:itb|ifb|rfp|rfq|invitation\s+to\s+bid|request\s+for\s+(?:proposals?|qualifications?|bids?))\b",
     re.I,
 )
 _TOLLWAY_SKIP_RX = re.compile(
@@ -223,7 +228,10 @@ def parse_will_county_links(html: str, base_url: str) -> List[Tuple[str, str]]:
             key = m.group(1).upper()
             # Prefer links explicitly named ITB/RFP/RFQ/Bid over generic attachments
             prev = by_bid_num.get(key)
-            if not prev or re.search(r"\b(?:itb|ifb|rfp|rfq|bid)\b", clean_label, re.I):
+            if not prev or (
+                not _WILL_PRIMARY_DOC_RX.search(prev[1])
+                and _WILL_PRIMARY_DOC_RX.search(clean_label)
+            ):
                 by_bid_num[key] = (href, clean_label)
         else:
             ungrouped.append((href, clean_label))
