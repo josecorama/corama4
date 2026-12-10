@@ -334,3 +334,31 @@ def test_fetch_pheb_paginates_and_filters_sole_source():
         "Request for Proposal: IT Service Desk",
         "Invitation to Bid: Emergency Generator Replacement",
     }
+
+
+def test_dedicated_point_keys_are_stable_across_pagination_and_slug_changes():
+    idot_url = "https://webapps1.dot.illinois.gov/WCTB/ConstructionSupportProcurementRequest/BulletinItems"
+    idot_row = {"Code": "STATE-IDOT", "UnitName": "Illinois Department of Transportation", "Description": "State Agency",
+                "County": "Sangamon", "City": "Springfield", "ZIP": "62764", "bids_url": idot_url}
+    d1 = "https://webapps1.dot.illinois.gov/WCTB/ConstructionSupportProcurementRequest/BulletinItem/11111111-aaaa-bbbb-cccc-222222222222?page=1"
+    d2 = "https://webapps1.dot.illinois.gov/WCTB/ConstructionSupportProcurementRequest/BulletinItem/11111111-aaaa-bbbb-cccc-222222222222?page=2"
+    mk_idot = lambda href: f"<html><body><table><tr><th>T</th><th>Y</th><th>D</th><th>P</th><th>Due</th></tr><tr><td><a href='{href}'>Concrete</a></td><td>IFB</td><td>S</td><td>12/01/2026</td><td>01/15/2027</td></tr></table></body></html>"
+    f1 = FakeFetcher(html_map={idot_url: mk_idot(d1), d1: f"<html><body>{LONG_BODY}</body></html>"})
+    f2 = FakeFetcher(html_map={idot_url: mk_idot(d2), d2: f"<html><body>{LONG_BODY}</body></html>"})
+    n1 = L.fetch_source(idot_row, f1, TODAY)[0]["payload"]
+    n2 = L.fetch_source(idot_row, f2, TODAY)[0]["payload"]
+    assert n1["point_key"] == n2["point_key"]
+    assert L.drop_unchanged([n2], {n1["point_key"]: n1["due_date"]}) == []
+
+    tw_url = "https://www.illinoistollwaybidding.com/projects/public"
+    tw_row = {"Code": "STATE-TOLLWAY", "UnitName": "Illinois Tollway", "Description": "State Authority",
+              "County": "DuPage", "City": "Downers Grove", "ZIP": "60515", "bids_url": tw_url}
+    t1 = "https://www.illinoistollwaybidding.com/projects/6867/details/i-26-2060-old-slug"
+    t2 = "https://www.illinoistollwaybidding.com/projects/6867/details/i-26-2060-renamed-slug"
+    mk_tw = lambda href: f"<html><body><a href='{href}'>Bids due in 8 days 12/18/26 10:30am CST I-26-2060</a></body></html>"
+    tf1 = FakeFetcher(html_map={tw_url: mk_tw(t1), t1: f"<html><body><h1>I-26-2060</h1><p>{LONG_BODY}</p></body></html>"})
+    tf2 = FakeFetcher(html_map={tw_url: mk_tw(t2), t2: f"<html><body><h1>I-26-2060</h1><p>{LONG_BODY}</p></body></html>"})
+    tn1 = L.fetch_source(tw_row, tf1, TODAY)[0]["payload"]
+    tn2 = L.fetch_source(tw_row, tf2, TODAY)[0]["payload"]
+    assert tn1["point_key"] == tn2["point_key"]
+    assert L.drop_unchanged([tn2], {tn1["point_key"]: tn1["due_date"]}) == []

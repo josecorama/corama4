@@ -500,7 +500,9 @@ def fetch_idot_wctb(
         if not due or due < today:
             continue
         detail_url = item["detail_url"]
-        if f"il-local:{row.get('Code', '')}:{detail_url}" in skip_ids:
+        m_idot = re.search(r"/bulletinitem/([0-9a-f-]+)", detail_url, re.I)
+        idot_id = m_idot.group(1).lower() if m_idot else detail_url.split("?")[0]
+        if f"il-local:{row.get('Code', '')}:{idot_id}" in skip_ids:
             continue
         dpage = fetcher.html(detail_url)
         text = item["summary"]
@@ -524,11 +526,11 @@ def fetch_idot_wctb(
                     source = "pdf_ocr" if type(pdf_txt).__name__ == "OcrText" else "pdf_text"
         out.append(build_notice(
             row,
-            native_id=detail_url,
+            native_id=idot_id,
             title=item["title"],
             text=text,
             description_source=source,
-            detail_url=detail_url,
+            detail_url=detail_url.split("?")[0],
             documents=docs,
             today=today,
             due=due,
@@ -580,7 +582,9 @@ def fetch_tollway(
         if item["due"] and item["due"] < today:
             continue
         url = item["url"]
-        if f"il-local:{row.get('Code', '')}:{url}" in skip_ids:
+        m_tw = re.search(r"/projects/(\d+)/", url, re.I)
+        tw_id = m_tw.group(1) if m_tw else url
+        if f"il-local:{row.get('Code', '')}:{tw_id}" in skip_ids:
             continue
         dpage = fetcher.html(url)
         if not dpage:
@@ -593,7 +597,7 @@ def fetch_tollway(
         text = dsoup.get_text("\n", strip=True)
         out.append(build_notice(
             row,
-            native_id=url,
+            native_id=tw_id,
             title=title,
             text=text,
             description_source="html_detail",
