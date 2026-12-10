@@ -131,15 +131,18 @@ def test_fetch_will_county_skips_addenda_and_attachments():
       <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/12">2026-85 Attachment 1 - Controls.pdf</a>
       <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/14">2026-85 Pre-Bid Meeting Minutes.pdf</a>
       <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/15">2026-85 Supplemental Bid Package Notes.pdf</a>
+      <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/16">2026-90 Asbestos Abatement Services ITB.pdf</a>
+      <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/17">2026-90 Asbestos Survey Report.pdf</a>
       <a href="/County-Offices/Administration/Purchasing/Current-Bids/FileId/13">2027-22 Pricing Sheet.xlsx</a>
     </body></html>
     """
     pdf_url = "https://willcounty.gov/County-Offices/Administration/Purchasing/Current-Bids/FileId/10"
-    fetcher = FakeFetcher(html_map={url: html}, pdf_map={pdf_url: LONG_BODY})
+    asbestos_url = "https://willcounty.gov/County-Offices/Administration/Purchasing/Current-Bids/FileId/16"
+    fetcher = FakeFetcher(html_map={url: html}, pdf_map={pdf_url: LONG_BODY, asbestos_url: LONG_BODY})
     notices = L.fetch_source(row, fetcher, TODAY)
-    assert len(notices) == 1
-    assert notices[0]["reject"] is None
-    assert notices[0]["payload"]["detail_url"] == pdf_url
+    assert len(notices) == 2
+    assert all(n["reject"] is None for n in notices)
+    assert {n["payload"]["detail_url"] for n in notices} == {pdf_url, asbestos_url}
     assert notices[0]["payload"]["description_source"] == "pdf_text"
 
 
@@ -310,7 +313,7 @@ def test_fetch_pheb_paginates_and_filters_sole_source():
     page2_url = "https://www.procure.stateuniv.state.il.us/search.cfm?mName=processAdvancedSearch&openFacetList=&start=10"
     page2_html = """
     <html><body>
-      <a href="viewNotice.cfm?mName=findNotice&i=UI&p=9JWS2701">Request for Proposal: Brand Strategy</a>
+      <a href="viewNotice.cfm?mName=findNotice&i=UI&p=9JWS2701">Invitation to Bid: Emergency Generator Replacement</a>
     </body></html>
     """
     u1 = "https://www.procure.stateuniv.state.il.us/viewNotice.cfm?mName=findNotice&i=UIC&p=EWM199"
@@ -329,5 +332,5 @@ def test_fetch_pheb_paginates_and_filters_sole_source():
     assert all(n["reject"] is None for n in notices)
     assert {n["payload"]["title"] for n in notices} == {
         "Request for Proposal: IT Service Desk",
-        "Request for Proposal: Brand Strategy",
+        "Invitation to Bid: Emergency Generator Replacement",
     }

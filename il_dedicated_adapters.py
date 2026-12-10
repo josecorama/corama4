@@ -40,8 +40,16 @@ MAX_DEDICATED_NOTICES = 40
 
 _WILL_SKIP_DOC_RX = re.compile(
     r"\b(?:addend(?:um|a)?|attachment\s+[a-z0-9]|prevailing\s+wage|pricing\s+sheet|"
-    r"drawings?|asbestos|tabulat|award|sign[\s_-]?in|bid\s+form|plan\s+holders?|q\s*&\s*a|"
+    r"drawings?|asbestos\s+(?:report|survey|inspection|testing)|tabulat|"
+    r"notice\s+of\s+award|award\s+(?:letter|notice|summary|tabulation)|"
+    r"sign[\s_-]?in|bid\s+form|plan\s+holders?|q\s*&\s*a|"
     r"pre[\s_-]?bid|minutes|bid\s+results?)\b",
+    re.I,
+)
+_PHEB_NON_COMPETITIVE_RX = re.compile(
+    r"\b(?:sole\s+source|emergency\s+(?:purchase|procurement|extension)|"
+    r"notice\s+of\s+(?:emergency|award|exemption)|intent\s+to\s+award|"
+    r"award\s+notice|contract\s+award|exemption\s+notice|procurement\s+exemption)\b",
     re.I,
 )
 _WILL_PRIMARY_DOC_RX = re.compile(
@@ -623,7 +631,7 @@ def parse_pheb_results(html: str, base_url: str = PHEB_BASE_URL) -> List[Dict[st
             continue
         seen.add(nid)
         title = re.sub(r"\s+", " ", a.get_text(" ", strip=True))
-        if not title or re.search(r"\b(?:sole\s+source|emergency|exemption|award)\b", title, re.I):
+        if not title or _PHEB_NON_COMPETITIVE_RX.search(title):
             continue
         items.append({"id": nid, "title": title, "url": full})
     return items
