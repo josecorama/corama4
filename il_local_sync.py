@@ -33,6 +33,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from chicago_vcsearch import fetch_chicago, is_vcsearch
+from il_dedicated_adapters import fetch_dedicated, is_dedicated_source
 
 log = logging.getLogger(__name__)
 
@@ -256,6 +257,37 @@ class Fetcher:
         if resp is None or "html" not in (resp.headers.get("Content-Type") or "html"):
             return None
         return resp.text, resp.url
+
+    def json(self, url: str) -> Optional[Any]:
+        resp = self.get(url)
+        if resp is None:
+            return None
+        try:
+            return resp.json()
+        except ValueError:
+            return None
+
+    def post(self, url: str, data=None, json=None, max_bytes: int = 5 * 1024 * 1024) -> Optional[requests.Response]:
+        if not self.url_check(url):
+            log.warning("[IL Local] Blocked non-public URL %s", url)
+            return None
+        try:
+            self._wait(url)
+            resp = self.session.post(url, data=data, json=json, timeout=HTTP_TIMEOUT, stream=True, allow_redirects=False)
+            if resp.status_code != 200:
+                resp.close()
+                return None
+            body = io.BytesIO()
+            for chunk in resp.iter_content(65536):
+                body.write(chunk)
+                if body.tell() > max_bytes:
+                    log.info("[IL Local] POST %s exceeds %d bytes — skipped", url, max_bytes)
+                    return None
+            resp._content = body.getvalue()
+            return resp
+        except requests.RequestException as e:
+            log.info("[IL Local] POST %s failed: %s", url, type(e).__name__)
+            return None
 
     def pdf_text(self, url: str) -> Optional[str]:
         resp = self.get(url, max_bytes=MAX_PDF_BYTES)
@@ -835,6 +867,10 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
     if is_vcsearch(bids_url):
         return fetch_chicago(row, fetcher, today, skip_ids, build_notice, pdf_bytes_to_text,
                              partial_pdf_to_text=partial_pdf_text)
+    if is_dedicated_source(bids_url):
+        dedicated = fetch_dedicated(row, fetcher, today, skip_ids, build_notice)
+        if dedicated is not None:
+            return dedicated
     list_url = civicplus_list_url(bids_url)
     if list_url:
         return fetch_civicplus(row, list_url, fetcher, today, limit, skip_ids)
