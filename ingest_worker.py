@@ -64,6 +64,24 @@ def local_batch_hours(raw: Optional[str] = None) -> List[int]:
     return sorted(parsed) or [HOUR_UTC]
 
 
+def _batch_key(idx: int) -> str:
+    # Non-numeric key prevents Firebase RTDB from coercing the map into a JSON array.
+    return f"b{idx}"
+
+
+def _done_map(raw) -> Dict[str, str]:
+    """Normalize Firebase RTDB ``done`` state (dict or legacy list) to ``{b<idx>: status}``."""
+    if isinstance(raw, dict):
+        return {
+            (k if str(k).startswith("b") else f"b{k}"): str(v)
+            for k, v in raw.items()
+            if v is not None
+        }
+    if isinstance(raw, list):
+        return {f"b{i}": str(v) for i, v in enumerate(raw) if v is not None}
+    return {}
+
+
 def next_due_local_batch(state: Dict, now: datetime, hours: Optional[List[int]] = None) -> Optional[int]:
     """Return the next 0-based IL local batch index due at ``now``, or None."""
     hours = hours if hours is not None else local_batch_hours()
@@ -71,9 +89,9 @@ def next_due_local_batch(state: Dict, now: datetime, hours: Optional[List[int]] 
         return None
     day = now.strftime("%Y-%m-%d")
     batches = state.get("il_local_batches") or {}
-    done = (batches.get("done") or {}) if batches.get("date") == day else {}
+    done = _done_map(batches.get("done")) if batches.get("date") == day else {}
     for idx, hour in enumerate(hours):
-        if now.hour >= hour and str(idx) not in done:
+        if now.hour >= hour and _batch_key(idx) not in done:
             return idx
     return None
 
@@ -163,14 +181,14 @@ def run_once(db, now: Optional[datetime] = None) -> bool:
         return False
     day = now.strftime("%Y-%m-%d")
     prev_batches = prev_state.get("il_local_batches") or {}
-    existing_done = dict(prev_batches.get("done") or {}) if prev_batches.get("date") == day else {}
+    existing_done = _done_map(prev_batches.get("done")) if prev_batches.get("date") == day else {}
     # Claim the day first so a second instance doesn't run it again
     ref.update({"last_run_date": day, "started_at": now.isoformat(), "worker_id": WORKER_ID, "steps": {}})
     results: Dict[str, str] = {}
     hours = local_batch_hours()
     for name, fn in steps(day):
-        if name == "il_local" and len(hours) > 1 and "0" in existing_done:
-            results[name] = existing_done["0"]
+        if name == "il_local" and len(hours) > 1 and _batch_key(0) in existing_done:
+            results[name] = existing_done[_batch_key(0)]
             _record(ref, {"steps": results})
             continue
         log.info("[IL_INGEST] %s: starting", name)
@@ -182,7 +200,7 @@ def run_once(db, now: Optional[datetime] = None) -> bool:
             results[name] = f"error: {exc}"
         update_data: Dict = {"steps": results}
         if name == "il_local" and len(hours) > 1:
-            existing_done["0"] = results[name]
+            existing_done[_batch_key(0)] = results[name]
             update_data["il_local_batches"] = {"date": day, "done": dict(existing_done)}
             gc.collect()
         _record(ref, update_data)
@@ -206,8 +224,9 @@ def run_local_batch_if_due(db, now: Optional[datetime] = None) -> bool:
         return False
     day = now.strftime("%Y-%m-%d")
     batches = state.get("il_local_batches") or {}
-    done = dict(batches.get("done") or {}) if batches.get("date") == day else {}
-    done[str(idx)] = "running"
+    done = _done_map(batches.get("done")) if batches.get("date") == day else {}
+    bkey = _batch_key(idx)
+    done[bkey] = "running"
     _record(ref, {"il_local_batches": {"date": day, "done": dict(done), "worker_id": WORKER_ID}})
 
     recipients, base_url = _recipients(), os.getenv("APP_BASE_URL", DEFAULT_BASE_URL)
@@ -215,15 +234,15 @@ def run_local_batch_if_due(db, now: Optional[datetime] = None) -> bool:
     log.info("[IL_INGEST] il_local batch %d/%d: starting", idx + 1, len(hours))
     try:
         rc = run_propose_local(recipients, base_url, send_email, batch_index=idx, total_batches=len(hours))
-        done[str(idx)] = "ok" if rc == 0 else f"exit_{rc}"
+        done[bkey] = "ok" if rc == 0 else f"exit_{rc}"
     except Exception as exc:
         log.error("[IL_INGEST] il_local batch %d/%d failed: %s", idx + 1, len(hours), exc, exc_info=True)
-        done[str(idx)] = f"error: {exc}"
+        done[bkey] = f"error: {exc}"
     finally:
         gc.collect()
     _record(ref, {"il_local_batches": {"date": day, "done": dict(done), "worker_id": WORKER_ID,
                                        "updated_at": datetime.now(timezone.utc).isoformat()}})
-    log.info("[IL_INGEST] il_local batch %d/%d finished: %s", idx + 1, len(hours), done[str(idx)])
+    log.info("[IL_INGEST] il_local batch %d/%d finished: %s", idx + 1, len(hours), done[bkey])
     return True
 
 

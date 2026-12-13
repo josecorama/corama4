@@ -134,12 +134,32 @@ def test_staggered_four_batches_run_across_day_and_resume(monkeypatch):
     assert ingest_worker.run_local_batch_if_due(db, t22)
     assert not ingest_worker.run_local_batch_if_due(db, t22)
     assert ran == [(0, 4), (1, 4), (2, 4), (3, 4)]
-    assert db.ref.state["il_local_batches"]["done"] == {"0": "ok", "1": "ok", "2": "ok", "3": "ok"}
+    assert db.ref.state["il_local_batches"]["done"] == {"b0": "ok", "b1": "ok", "b2": "ok", "b3": "ok"}
 
     # Next day 07:00 UTC -> resets and runs batch 0 again
     t_next = datetime(2026, 12, 14, 7, 0, tzinfo=timezone.utc)
     assert ingest_worker.run_once(db, t_next)
     assert ran[-1] == (0, 4)
+
+
+def test_firebase_array_coercion_in_done_state_is_handled_safely(monkeypatch):
+    monkeypatch.setenv("IL_LOCAL_BATCH_HOURS_UTC", "7,12,17,22")
+    monkeypatch.setenv("IL_LOCAL_INGEST_ENABLED", "true")
+    ran = []
+    monkeypatch.setattr(
+        ingest_worker,
+        "run_propose_local",
+        lambda recipients, base_url, send_email, batch_index=None, total_batches=1: (
+            ran.append(batch_index) or 0
+        ),
+    )
+    # Simulate Firebase RTDB returning legacy numeric keys as a JSON array
+    db = FakeDb({"il_local_batches": {"date": "2026-12-13", "done": ["ok", "exit_1"]}})
+    t17 = datetime(2026, 12, 13, 17, 0, tzinfo=timezone.utc)
+    assert ingest_worker.next_due_local_batch(db.ref.state, t17) == 2
+    assert ingest_worker.run_local_batch_if_due(db, t17)
+    assert ran == [2]
+    assert db.ref.state["il_local_batches"]["done"] == {"b0": "ok", "b1": "exit_1", "b2": "ok"}
 
 
 def test_run_once_skips_batch_zero_if_already_completed_earlier(monkeypatch):
