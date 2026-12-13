@@ -27,7 +27,7 @@ log = logging.getLogger("ingest_worker")
 
 HOUR_UTC = int(os.getenv("INGEST_WORKER_HOUR_UTC", "7"))
 DEFAULT_LOCAL_BATCH_HOURS = "7,12,17,22"
-RUNNING_STALE_SECONDS = int(os.getenv("IL_LOCAL_MAX_SECONDS", "2400")) + 600
+RUNNING_STALE_SECONDS = int(float(os.getenv("IL_LOCAL_MAX_SECONDS", "2400"))) + 600
 STATE_PATH = "system/il_ingest"
 CHECK_INTERVAL = 60
 LEADS_PREFIX = "ingest_leads/public_notice_illinois"
