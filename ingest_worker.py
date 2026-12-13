@@ -27,6 +27,7 @@ log = logging.getLogger("ingest_worker")
 
 HOUR_UTC = int(os.getenv("INGEST_WORKER_HOUR_UTC", "7"))
 DEFAULT_LOCAL_BATCH_HOURS = "7,12,17,22"
+RUNNING_STALE_SECONDS = int(os.getenv("IL_LOCAL_MAX_SECONDS", "2400")) + 600
 STATE_PATH = "system/il_ingest"
 CHECK_INTERVAL = 60
 LEADS_PREFIX = "ingest_leads/public_notice_illinois"
@@ -82,6 +83,21 @@ def _done_map(raw) -> Dict[str, str]:
     return {}
 
 
+def _is_batch_done_or_active(status: Optional[str], now: datetime, stale_seconds: int = RUNNING_STALE_SECONDS) -> bool:
+    """Return True if a batch finished or is actively running within ``stale_seconds``."""
+    if not status:
+        return False
+    if status == "running":
+        return False
+    if status.startswith("running:"):
+        try:
+            started_ts = int(status.split(":", 1)[1])
+        except ValueError:
+            return False
+        return (now.timestamp() - started_ts) < stale_seconds
+    return True
+
+
 def next_due_local_batch(state: Dict, now: datetime, hours: Optional[List[int]] = None) -> Optional[int]:
     """Return the next 0-based IL local batch index due at ``now``, or None."""
     hours = hours if hours is not None else local_batch_hours()
@@ -91,7 +107,7 @@ def next_due_local_batch(state: Dict, now: datetime, hours: Optional[List[int]] 
     batches = state.get("il_local_batches") or {}
     done = _done_map(batches.get("done")) if batches.get("date") == day else {}
     for idx, hour in enumerate(hours):
-        if now.hour >= hour and _batch_key(idx) not in done:
+        if now.hour >= hour and not _is_batch_done_or_active(done.get(_batch_key(idx)), now):
             return idx
     return None
 
@@ -226,7 +242,7 @@ def run_local_batch_if_due(db, now: Optional[datetime] = None) -> bool:
     batches = state.get("il_local_batches") or {}
     done = _done_map(batches.get("done")) if batches.get("date") == day else {}
     bkey = _batch_key(idx)
-    done[bkey] = "running"
+    done[bkey] = f"running:{int(now.timestamp())}"
     _record(ref, {"il_local_batches": {"date": day, "done": dict(done), "worker_id": WORKER_ID}})
 
     recipients, base_url = _recipients(), os.getenv("APP_BASE_URL", DEFAULT_BASE_URL)

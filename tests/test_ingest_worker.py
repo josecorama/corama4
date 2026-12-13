@@ -190,3 +190,17 @@ def test_run_once_skips_batch_zero_if_already_completed_earlier(monkeypatch):
     assert ran == [(0, 4)]
     assert ingest_worker.run_once(db, datetime(2026, 12, 13, 7, 0, tzinfo=timezone.utc))
     assert ran == [(0, 4)]  # batch 0 was not run twice
+
+
+def test_stale_running_batch_recovers_after_worker_restart(monkeypatch):
+    monkeypatch.setenv("IL_LOCAL_BATCH_HOURS_UTC", "7,12,17,22")
+    monkeypatch.setenv("IL_LOCAL_INGEST_ENABLED", "true")
+    t_start = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+    state = {"il_local_batches": {"date": "2026-12-13", "done": {"b0": "ok", "b1": f"running:{int(t_start.timestamp())}"}}}
+
+    # 10 minutes later -> still actively running, do not duplicate
+    assert ingest_worker.next_due_local_batch(state, datetime(2026, 12, 13, 12, 10, tzinfo=timezone.utc)) is None
+
+    # 60 minutes later (> RUNNING_STALE_SECONDS) -> considered crashed, eligible for retry
+    t_later = datetime(2026, 12, 13, 13, 0, tzinfo=timezone.utc)
+    assert ingest_worker.next_due_local_batch(state, t_later) == 1
