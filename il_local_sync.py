@@ -19,6 +19,7 @@ import csv
 import io
 import ipaddress
 import logging
+import math
 import os
 import re
 import socket
@@ -178,21 +179,27 @@ def slice_batch(
 ) -> List[Dict[str, str]]:
     """Partition ``rows`` into ``total_batches`` disjoint slices covering 100% of the registry.
 
-    Rotates the starting offset each day so sources near the tail of a batch move to the
-    front on subsequent days and cannot be permanently stranded by ``max_seconds``.
+    Rotates order within each batch by a step coprime to the batch size each day so every
+    source cycles through the front of its batch and cannot be permanently stranded by
+    ``max_seconds``.
     """
     if total_batches <= 1 or not rows:
         return list(rows)
     if batch_index < 0 or batch_index >= total_batches:
         return []
     n = len(rows)
-    day = today or date.today()
-    step = max(1, n // (total_batches * 2))
-    shift = (day.toordinal() * step) % n
-    ordered = rows[shift:] + rows[:shift]
     start = (n * batch_index) // total_batches
     end = (n * (batch_index + 1)) // total_batches
-    return ordered[start:end]
+    batch = list(rows[start:end])
+    m = len(batch)
+    if m <= 1:
+        return batch
+    step = max(1, m // 2)
+    while math.gcd(step, m) != 1:
+        step -= 1
+    day = today or date.today()
+    shift = (day.toordinal() * step) % m
+    return batch[shift:] + batch[:shift]
 
 
 def agency_name(row: Dict[str, str]) -> str:

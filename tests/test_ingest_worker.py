@@ -79,7 +79,7 @@ def test_progress_write_failure_does_not_skip_sources(monkeypatch):
 
 
 def test_slice_batch_covers_all_rows_without_overlap():
-    from datetime import date
+    from datetime import date, timedelta
     import il_local_sync as L
 
     rows = [{"Code": f"U-{i}", "bids_url": f"https://example.gov/{i}"} for i in range(487)]
@@ -93,9 +93,20 @@ def test_slice_batch_covers_all_rows_without_overlap():
     slices_d2 = [L.slice_batch(rows, i, 4, today=d2) for i in range(4)]
     assert slices_d1[0][0]["Code"] != slices_d2[0][0]["Code"]
     assert all(s[-1]["Code"] != tail_code for s in slices_d2)
+    # Batch membership stays stable across days (rotation happens inside each batch)
+    assert {r["Code"] for r in slices_d1[0]} == {r["Code"] for r in slices_d2[0]}
     assert L.slice_batch(rows, 4, 4, today=d1) == []
     assert L.slice_batch(rows, -1, 4, today=d1) == []
     assert L.slice_batch(rows, 0, 1, today=d1) == rows
+
+    # Even when n is divisible by 2*total_batches (e.g. 488), coprime step lets every source reach [:60]
+    rows_488 = [{"Code": f"U-{i}", "bids_url": f"https://example.gov/{i}"} for i in range(488)]
+    seen_in_first_60 = set()
+    for offset in range(4):
+        day = d1 + timedelta(days=offset)
+        for bi in range(4):
+            seen_in_first_60.update(r["Code"] for r in L.slice_batch(rows_488, bi, 4, today=day)[:60])
+    assert len(seen_in_first_60) == 488
 
 
 def test_local_batch_hours_parsing():
