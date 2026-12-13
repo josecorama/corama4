@@ -170,16 +170,29 @@ def rotate(rows: List[Dict[str, str]], per_run: int, today: Optional[date] = Non
     return (rows + rows)[start:start + per_run]
 
 
-def slice_batch(rows: List[Dict[str, str]], batch_index: int, total_batches: int) -> List[Dict[str, str]]:
-    """Partition ``rows`` into ``total_batches`` disjoint slices covering 100% of the registry."""
+def slice_batch(
+    rows: List[Dict[str, str]],
+    batch_index: int,
+    total_batches: int,
+    today: Optional[date] = None,
+) -> List[Dict[str, str]]:
+    """Partition ``rows`` into ``total_batches`` disjoint slices covering 100% of the registry.
+
+    Rotates the starting offset each day so sources near the tail of a batch move to the
+    front on subsequent days and cannot be permanently stranded by ``max_seconds``.
+    """
     if total_batches <= 1 or not rows:
         return list(rows)
     if batch_index < 0 or batch_index >= total_batches:
         return []
     n = len(rows)
+    day = today or date.today()
+    step = max(1, n // (total_batches * 2))
+    shift = (day.toordinal() * step) % n
+    ordered = rows[shift:] + rows[:shift]
     start = (n * batch_index) // total_batches
     end = (n * (batch_index + 1)) // total_batches
-    return list(rows[start:end])
+    return ordered[start:end]
 
 
 def agency_name(row: Dict[str, str]) -> str:

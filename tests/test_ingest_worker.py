@@ -79,16 +79,23 @@ def test_progress_write_failure_does_not_skip_sources(monkeypatch):
 
 
 def test_slice_batch_covers_all_rows_without_overlap():
+    from datetime import date
     import il_local_sync as L
 
     rows = [{"Code": f"U-{i}", "bids_url": f"https://example.gov/{i}"} for i in range(487)]
-    slices = [L.slice_batch(rows, i, 4) for i in range(4)]
-    assert [len(s) for s in slices] == [121, 122, 122, 122]
-    combined = [r["Code"] for s in slices for r in s]
-    assert combined == [r["Code"] for r in rows]
-    assert L.slice_batch(rows, 4, 4) == []
-    assert L.slice_batch(rows, -1, 4) == []
-    assert L.slice_batch(rows, 0, 1) == rows
+    d1, d2 = date(2026, 12, 13), date(2026, 12, 14)
+    slices_d1 = [L.slice_batch(rows, i, 4, today=d1) for i in range(4)]
+    assert [len(s) for s in slices_d1] == [121, 122, 122, 122]
+    combined = [r["Code"] for s in slices_d1 for r in s]
+    assert len(combined) == 487 and set(combined) == {r["Code"] for r in rows}
+    # Tail of batch 0 on day 1 rotates away from the tail on day 2 so time budgets cannot strand it
+    tail_code = slices_d1[0][-1]["Code"]
+    slices_d2 = [L.slice_batch(rows, i, 4, today=d2) for i in range(4)]
+    assert slices_d1[0][0]["Code"] != slices_d2[0][0]["Code"]
+    assert all(s[-1]["Code"] != tail_code for s in slices_d2)
+    assert L.slice_batch(rows, 4, 4, today=d1) == []
+    assert L.slice_batch(rows, -1, 4, today=d1) == []
+    assert L.slice_batch(rows, 0, 1, today=d1) == rows
 
 
 def test_local_batch_hours_parsing():
