@@ -76,3 +76,90 @@ def test_progress_write_failure_does_not_skip_sources(monkeypatch):
         ("bidbuy", lambda: calls.append("bidbuy") or 0), ("il_local", lambda: calls.append("il_local") or 0)])
     assert ingest_worker.run_once(db, NOW)
     assert calls == ["bidbuy", "il_local"]
+
+
+def test_slice_batch_covers_all_rows_without_overlap():
+    import il_local_sync as L
+
+    rows = [{"Code": f"U-{i}", "bids_url": f"https://example.gov/{i}"} for i in range(487)]
+    slices = [L.slice_batch(rows, i, 4) for i in range(4)]
+    assert [len(s) for s in slices] == [121, 122, 122, 122]
+    combined = [r["Code"] for s in slices for r in s]
+    assert combined == [r["Code"] for r in rows]
+    assert L.slice_batch(rows, 4, 4) == []
+    assert L.slice_batch(rows, -1, 4) == []
+    assert L.slice_batch(rows, 0, 1) == rows
+
+
+def test_local_batch_hours_parsing():
+    assert ingest_worker.local_batch_hours("22, 7, 17, 12, 7, 99, bad") == [7, 12, 17, 22]
+    assert ingest_worker.local_batch_hours("invalid") == [ingest_worker.HOUR_UTC]
+
+
+def test_staggered_four_batches_run_across_day_and_resume(monkeypatch):
+    monkeypatch.setenv("IL_LOCAL_BATCH_HOURS_UTC", "7,12,17,22")
+    monkeypatch.setenv("IL_LOCAL_INGEST_ENABLED", "true")
+    monkeypatch.setenv("BIDBUY_INGEST_ENABLED", "false")
+    monkeypatch.setenv("PNI_LEADS_ENABLED", "false")
+    monkeypatch.setattr(ingest_worker, "HOUR_UTC", 7)
+
+    ran = []
+    monkeypatch.setattr(
+        ingest_worker,
+        "run_propose_local",
+        lambda recipients, base_url, send_email, batch_index=None, total_batches=1: (
+            ran.append((batch_index, total_batches)) or 0
+        ),
+    )
+
+    db = FakeDb()
+    # 07:00 UTC -> run_once runs batch 0; no other batch due yet
+    t07 = datetime(2026, 12, 13, 7, 5, tzinfo=timezone.utc)
+    assert ingest_worker.run_once(db, t07)
+    assert not ingest_worker.run_local_batch_if_due(db, t07)
+    assert ran == [(0, 4)]
+
+    # 11:59 UTC -> batch 1 not due yet
+    assert not ingest_worker.run_local_batch_if_due(db, datetime(2026, 12, 13, 11, 59, tzinfo=timezone.utc))
+
+    # 12:00 UTC -> batch 1 runs once, second call is a no-op
+    t12 = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+    assert ingest_worker.run_local_batch_if_due(db, t12)
+    assert not ingest_worker.run_local_batch_if_due(db, t12)
+    assert ran == [(0, 4), (1, 4)]
+
+    # Simulate restart at 22:30 UTC -> catches up batch 2 then batch 3 without repeating 0 or 1
+    t22 = datetime(2026, 12, 13, 22, 30, tzinfo=timezone.utc)
+    assert ingest_worker.run_local_batch_if_due(db, t22)
+    assert ingest_worker.run_local_batch_if_due(db, t22)
+    assert not ingest_worker.run_local_batch_if_due(db, t22)
+    assert ran == [(0, 4), (1, 4), (2, 4), (3, 4)]
+    assert db.ref.state["il_local_batches"]["done"] == {"0": "ok", "1": "ok", "2": "ok", "3": "ok"}
+
+    # Next day 07:00 UTC -> resets and runs batch 0 again
+    t_next = datetime(2026, 12, 14, 7, 0, tzinfo=timezone.utc)
+    assert ingest_worker.run_once(db, t_next)
+    assert ran[-1] == (0, 4)
+
+
+def test_run_once_skips_batch_zero_if_already_completed_earlier(monkeypatch):
+    monkeypatch.setenv("IL_LOCAL_BATCH_HOURS_UTC", "5,12,17,22")
+    monkeypatch.setenv("IL_LOCAL_INGEST_ENABLED", "true")
+    monkeypatch.setenv("BIDBUY_INGEST_ENABLED", "false")
+    monkeypatch.setenv("PNI_LEADS_ENABLED", "false")
+    monkeypatch.setattr(ingest_worker, "HOUR_UTC", 7)
+
+    ran = []
+    monkeypatch.setattr(
+        ingest_worker,
+        "run_propose_local",
+        lambda recipients, base_url, send_email, batch_index=None, total_batches=1: (
+            ran.append((batch_index, total_batches)) or 0
+        ),
+    )
+
+    db = FakeDb()
+    assert ingest_worker.run_local_batch_if_due(db, datetime(2026, 12, 13, 5, 0, tzinfo=timezone.utc))
+    assert ran == [(0, 4)]
+    assert ingest_worker.run_once(db, datetime(2026, 12, 13, 7, 0, tzinfo=timezone.utc))
+    assert ran == [(0, 4)]  # batch 0 was not run twice

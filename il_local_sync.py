@@ -170,6 +170,18 @@ def rotate(rows: List[Dict[str, str]], per_run: int, today: Optional[date] = Non
     return (rows + rows)[start:start + per_run]
 
 
+def slice_batch(rows: List[Dict[str, str]], batch_index: int, total_batches: int) -> List[Dict[str, str]]:
+    """Partition ``rows`` into ``total_batches`` disjoint slices covering 100% of the registry."""
+    if total_batches <= 1 or not rows:
+        return list(rows)
+    if batch_index < 0 or batch_index >= total_batches:
+        return []
+    n = len(rows)
+    start = (n * batch_index) // total_batches
+    end = (n * (batch_index + 1)) // total_batches
+    return list(rows[start:end])
+
+
 def agency_name(row: Dict[str, str]) -> str:
     name = (row.get("UnitName") or "").strip()
     kind = (row.get("Description") or "").strip()
@@ -994,9 +1006,18 @@ def drop_unchanged(payloads: List[Dict[str, Any]], stored: Dict[str, str]) -> Li
     return [p for p in payloads if p["point_key"] not in stored or stored[p["point_key"]] != p["due_date"]]
 
 
-def fetch_new_local_payloads(per_run: int, max_seconds: float) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
-    """Today's rotation of sources -> (new payloads, source reports, sources checked)."""
-    rows = rotate(load_registry(), per_run)
+def fetch_new_local_payloads(
+    per_run: int,
+    max_seconds: float,
+    batch_index: Optional[int] = None,
+    total_batches: int = 1,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
+    """Today's slice or rotation of sources -> (new payloads, source reports, sources checked)."""
+    all_rows = load_registry()
+    if batch_index is not None and total_batches > 1:
+        rows = slice_batch(all_rows, batch_index, total_batches)
+    else:
+        rows = rotate(all_rows, per_run)
     if not rows:
         return [], [], 0
     accepted, reports = collect_local_candidates(rows, max_seconds=max_seconds)
