@@ -21,7 +21,9 @@ import ipaddress
 import logging
 import os
 import re
+import select
 import socket
+import socketserver
 import threading
 import time
 import uuid
@@ -202,14 +204,152 @@ def is_public_http_url(url: str) -> bool:
     return True
 
 
+def _connect_public(host: str, port: int, scheme: str, url_check: Callable[[str], bool]) -> Optional[socket.socket]:
+    """Validate host/URL and open a TCP socket directly to a verified public IP."""
+    check_url = f"{scheme}://{host}:{port}/"
+    if not url_check(check_url):
+        return None
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        return None
+    chosen = None
+    for family, socktype, proto, _, sockaddr in infos:
+        ip = ipaddress.ip_address(sockaddr[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            return None
+        if chosen is None:
+            chosen = (family, socktype, proto, sockaddr)
+    if chosen is None:
+        return None
+    family, socktype, proto, sockaddr = chosen
+    sock = socket.socket(family, socktype, proto)
+    sock.settimeout(HTTP_TIMEOUT)
+    try:
+        sock.connect(sockaddr)
+        return sock
+    except OSError:
+        sock.close()
+        return None
+
+
+def _relay_sockets(a: socket.socket, b: socket.socket, timeout: float = HTTP_TIMEOUT) -> None:
+    try:
+        while True:
+            readable, _, _ = select.select([a, b], [], [], timeout)
+            if not readable:
+                break
+            for src in readable:
+                dst = b if src is a else a
+                data = src.recv(65536)
+                if not data:
+                    return
+                dst.sendall(data)
+    except OSError:
+        pass
+
+
+class _SsrfProxy:
+    """Ephemeral loopback HTTP/CONNECT proxy that enforces url_check on every Chromium connection."""
+
+    def __init__(self, url_check: Callable[[str], bool]):
+        self.url_check = url_check
+        self._server: Optional[socketserver.ThreadingTCPServer] = None
+        self._thread: Optional[threading.Thread] = None
+
+    def __enter__(self) -> str:
+        url_check = self.url_check
+
+        class _Handler(socketserver.BaseRequestHandler):
+            def handle(self):
+                self.request.settimeout(HTTP_TIMEOUT)
+                buf = b""
+                while b"\r\n\r\n" not in buf and len(buf) < 65536:
+                    chunk = self.request.recv(4096)
+                    if not chunk:
+                        return
+                    buf += chunk
+                head, _, rest = buf.partition(b"\r\n\r\n")
+                lines = head.decode("iso-8859-1", errors="replace").split("\r\n")
+                parts = lines[0].split(" ", 2) if lines else []
+                if len(parts) < 3:
+                    self.request.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
+                    return
+                method, target, version = parts
+                if method.upper() == "CONNECT":
+                    parsed = urlparse(f"//{target}")
+                    host, port = parsed.hostname or "", parsed.port or 443
+                    upstream = _connect_public(host, port, "https", url_check)
+                    if upstream is None:
+                        log.warning("[IL Local] Blocked Playwright CONNECT to non-public %s", target)
+                        self.request.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+                        return
+                    try:
+                        self.request.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                        if rest:
+                            upstream.sendall(rest)
+                        _relay_sockets(self.request, upstream)
+                    finally:
+                        upstream.close()
+                    return
+                parsed = urlparse(target)
+                if parsed.scheme != "http" or not parsed.hostname or not url_check(target):
+                    log.warning("[IL Local] Blocked Playwright HTTP to non-public %s", target)
+                    self.request.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+                    return
+                upstream = _connect_public(parsed.hostname, parsed.port or 80, "http", url_check)
+                if upstream is None:
+                    self.request.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+                    return
+                try:
+                    path = parsed.path or "/"
+                    if parsed.params:
+                        path = f"{path};{parsed.params}"
+                    if parsed.query:
+                        path = f"{path}?{parsed.query}"
+                    headers = [
+                        h for h in lines[1:]
+                        if not h.lower().startswith(("proxy-connection:", "connection:"))
+                    ]
+                    headers.append("Connection: close")
+                    raw = f"{method} {path} {version}\r\n" + "\r\n".join(headers) + "\r\n\r\n"
+                    upstream.sendall(raw.encode("iso-8859-1") + rest)
+                    _relay_sockets(self.request, upstream)
+                finally:
+                    upstream.close()
+
+        class _Server(socketserver.ThreadingTCPServer):
+            allow_reuse_address = True
+            daemon_threads = True
+
+        self._server = _Server(("127.0.0.1", 0), _Handler)
+        port = self._server.server_address[1]
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+        return f"http://127.0.0.1:{port}"
+
+    def __exit__(self, *exc):
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+
+
 class Fetcher:
     """Small polite HTTP client: one session, timeouts, size cap, per-host delay."""
 
-    def __init__(self, delay: float = 1.0, url_check: Callable[[str], bool] = is_public_http_url):
+    def __init__(
+        self,
+        delay: float = 1.0,
+        url_check: Callable[[str], bool] = is_public_http_url,
+        playwright_fallback: bool = False,
+    ):
         self.session = requests.Session()
         self.session.headers["User-Agent"] = USER_AGENT
         self.delay = delay
         self.url_check = url_check
+        self.playwright_fallback = playwright_fallback
         self._last: Dict[str, float] = {}
 
     def _wait(self, url: str) -> None:
@@ -262,6 +402,44 @@ class Fetcher:
         if resp is None or not resp.content.startswith(b"%PDF"):
             return None
         return pdf_bytes_to_text(resp.content)
+
+    def rendered_html(self, url: str, timeout_ms: int = 20000) -> Optional[Tuple[str, str]]:
+        """Render a public JS-driven bids page with Playwright Chromium (fallback only, never on 403/WAF)."""
+        if not self.url_check(url):
+            log.warning("[IL Local] Blocked non-public URL for Playwright %s", url)
+            return None
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            log.info("[IL Local] Playwright unavailable; skipping JS fallback for %s", url)
+            return None
+        self._wait(url)
+        try:
+            with _SsrfProxy(self.url_check) as proxy_url, sync_playwright() as p:
+                browser = p.chromium.launch(headless=True)
+                try:
+                    context = browser.new_context(user_agent=USER_AGENT, proxy={"server": proxy_url})
+                    page = context.new_page()
+                    page.route(
+                        "**/*",
+                        lambda route: route.continue_()
+                        if route.request.url.startswith(("http://", "https://", "data:", "blob:", "about:"))
+                        else route.abort(),
+                    )
+                    resp = page.goto(url, wait_until="load", timeout=timeout_ms)
+                    if resp is None or resp.status >= 400:
+                        return None
+                    page.wait_for_timeout(1500)
+                    final_url = page.url
+                    if not self.url_check(final_url):
+                        log.warning("[IL Local] Blocked Playwright redirect to non-public URL %s", final_url)
+                        return None
+                    return page.content(), final_url
+                finally:
+                    browser.close()
+        except Exception as e:
+            log.info("[IL Local] Playwright render %s failed: %s", url, type(e).__name__)
+            return None
 
 
 class OcrText(str):
@@ -858,6 +1036,26 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
         notice = notice_from_html(row, html, final_url, fetcher, today)
         if notice:
             notices.append(notice)
+    if not notices and not pdfs and not details and getattr(fetcher, "playwright_fallback", False):
+        rendered = fetcher.rendered_html(final_url)
+        if rendered:
+            r_html, r_url = rendered
+            r_list_url = civicplus_list_url(r_url, r_html)
+            if r_list_url:
+                return fetch_civicplus(row, r_list_url, fetcher, today, limit, skip_ids)
+            r_pdfs, r_details = notice_links(r_html, r_url)
+            notices = fetch_pdf_notices(row, r_pdfs, r_url, fetcher, today, limit, skip_ids)
+            for url, _ in r_details[:max(0, limit - len(notices))]:
+                if f"il-local:{row.get('Code', '')}:{url}" in skip_ids:
+                    continue
+                page = fetcher.html(url)
+                notice = notice_from_html(row, page[0], url, fetcher, today, base_url=page[1]) if page else None
+                if notice:
+                    notices.append(notice)
+            if not notices and not r_pdfs and not r_details and is_single_notice_page(r_html):
+                notice = notice_from_html(row, r_html, r_url, fetcher, today)
+                if notice:
+                    notices.append(notice)
     return notices
 
 
@@ -992,6 +1190,42 @@ def existing_due_dates(client, keys: List[str], collection: str) -> Dict[str, st
 def drop_unchanged(payloads: List[Dict[str, Any]], stored: Dict[str, str]) -> List[Dict[str, Any]]:
     """Keep new notices and stored ones whose due date changed (re-upsert updates them)."""
     return [p for p in payloads if p["point_key"] not in stored or stored[p["point_key"]] != p["due_date"]]
+
+
+def fetch_new_local_payloads_for_rows(
+    rows: List[Dict[str, str]],
+    max_seconds: float,
+    playwright_fallback: bool = False,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
+    """Run IL local extraction for an explicit list of registry rows (e.g. PNI radar leads)."""
+    seen: set = set()
+    unique_rows: List[Dict[str, str]] = []
+    for r in rows:
+        url = (r.get("bids_url") or "").strip()
+        if not url:
+            continue
+        key = url.rstrip("/").lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_rows.append(r)
+    if not unique_rows:
+        return [], [], 0
+    fetcher = Fetcher(playwright_fallback=playwright_fallback)
+    accepted, reports = collect_local_candidates(unique_rows, fetcher=fetcher, max_seconds=max_seconds)
+    if accepted:
+        from ingest_approval import pending_point_due_dates
+        from sam_gov_sync import COLLECTION_NAME, _get_qdrant_client, collapse_solicitation_versions
+        accepted = collapse_solicitation_versions(accepted)
+        client = _get_qdrant_client()
+        if client:
+            stored = existing_due_dates(client, [p["point_key"] for p in accepted], COLLECTION_NAME)
+            accepted = drop_unchanged(accepted, stored)
+        if accepted:
+            pending = pending_point_due_dates()
+            if pending:
+                accepted = [p for p in accepted if p["due_date"] not in pending.get(p["point_key"], ())]
+    return accepted, reports, len(reports)
 
 
 def fetch_new_local_payloads(per_run: int, max_seconds: float) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:

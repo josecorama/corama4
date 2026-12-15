@@ -124,3 +124,27 @@ def set_status(token: str, status: str, extra: Optional[Dict[str, Any]] = None) 
 
 def is_expired(record: Dict[str, Any]) -> bool:
     return int(record.get("expires_at", 0)) < int(time.time())
+
+
+def pending_point_due_dates() -> Dict[str, set]:
+    """Return {point_key: {due_date, ...}} for all non-expired pending approval batches."""
+    if not _ensure_firebase():
+        return {}
+    try:
+        all_batches = _ref().get() or {}
+    except Exception as e:
+        log.warning("[Ingest Approval] Could not read pending batches: %s", e)
+        return {}
+    out: Dict[str, set] = {}
+    if not isinstance(all_batches, dict):
+        return out
+    for rec in all_batches.values():
+        if not isinstance(rec, dict) or rec.get("status") != "pending" or is_expired(rec):
+            continue
+        contracts = rec.get("contracts") or []
+        if isinstance(contracts, dict):
+            contracts = list(contracts.values())
+        for c in contracts:
+            if isinstance(c, dict) and c.get("point_key"):
+                out.setdefault(str(c["point_key"]), set()).add(str(c.get("due_date") or ""))
+    return out
