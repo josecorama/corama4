@@ -108,62 +108,91 @@ def test_rendered_html_blocks_non_public_url():
 
 def test_playwright_route_blocks_redirect_to_private_network():
     f = L.Fetcher(delay=0, url_check=lambda u: "169.254.169.254" not in u, playwright_fallback=True)
+    main_frame = object()
+    iframe = object()
 
     class FakeRoute:
-        def __init__(self, url, responses, is_nav=True):
-            self.request = SimpleNamespace(url=url, is_navigation_request=lambda: is_nav)
+        def __init__(self, url, responses, is_nav=True, frame=None, method="GET"):
+            self.request = SimpleNamespace(
+                url=url,
+                is_navigation_request=lambda: is_nav,
+                frame=frame if frame is not None else main_frame,
+                method=method,
+            )
             self._responses = responses
             self.aborted = False
             self.fulfilled = None
-            self.fulfilled_body = None
             self.fetched = []
 
-        def fetch(self, url, max_redirects=0):
+        def fetch(self, url, max_redirects=0, **kwargs):
             assert max_redirects == 0
-            self.fetched.append(url)
+            self.fetched.append((url, kwargs.get("method", self.request.method)))
             return self._responses[url]
 
         def abort(self):
             self.aborted = True
 
-        def fulfill(self, response=None, body=None):
+        def fulfill(self, response=None):
             self.fulfilled = response
-            self.fulfilled_body = body
 
         def continue_(self):
             pass
 
-    # Multi-hop redirect where the 2nd hop targets private metadata IP -> aborted before connecting
+    # 1. Multi-hop subresource redirect targeting private metadata IP -> aborted before connecting
     r_bad = FakeRoute(
         "https://public.gov/bids",
         {
             "https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "https://public.gov/step2"}),
             "https://public.gov/step2": SimpleNamespace(status=302, headers={"location": "http://169.254.169.254/latest/meta-data/"}),
         },
+        is_nav=False,
     )
-    f._handle_playwright_route(r_bad)
+    f._handle_playwright_route(r_bad, main_frame=main_frame)
     assert r_bad.aborted is True
     assert r_bad.fulfilled is None
-    assert r_bad.fetched == ["https://public.gov/bids", "https://public.gov/step2"]
+    assert [u for u, _ in r_bad.fetched] == ["https://public.gov/bids", "https://public.gov/step2"]
 
-    # Validated multi-hop navigation redirect injects <base href> and records final URL
+    # 2. Main-frame navigation redirect records target for native page.goto (preserving window.location/origin/charset)
     nav_state = {}
-    r_ok = FakeRoute(
+    r_main = FakeRoute(
         "https://public.gov/bids",
-        {
-            "https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "https://public.gov/procurement/open-bids"}),
-            "https://public.gov/procurement/open-bids": SimpleNamespace(
-                status=200,
-                headers={"content-type": "text/html"},
-                text=lambda: "<html><head><title>Bids</title></head><body></body></html>",
-            ),
-        },
+        {"https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "https://public.gov/procurement/open-bids"})},
+        is_nav=True,
+        frame=main_frame,
     )
-    f._handle_playwright_route(r_ok, nav_state)
-    assert r_ok.aborted is False
-    assert r_ok.fulfilled is not None and r_ok.fulfilled.status == 200
-    assert nav_state["url"] == "https://public.gov/procurement/open-bids"
-    assert '<base href="https://public.gov/procurement/open-bids">' in (r_ok.fulfilled_body or "")
+    f._handle_playwright_route(r_main, main_frame=main_frame, nav_state=nav_state)
+    assert r_main.aborted is True
+    assert nav_state["redirect"] == "https://public.gov/procurement/open-bids"
+
+    # 3. Iframe redirect does NOT overwrite main-frame nav_state and fulfills raw bytes without UTF-8 decoding
+    nav_state_iframe = {}
+    r_iframe = FakeRoute(
+        "https://public.gov/embed",
+        {
+            "https://public.gov/embed": SimpleNamespace(status=302, headers={"location": "https://public.gov/embed/v2"}),
+            "https://public.gov/embed/v2": SimpleNamespace(status=200, headers={"content-type": "text/html; charset=windows-1252"}),
+        },
+        is_nav=True,
+        frame=iframe,
+    )
+    f._handle_playwright_route(r_iframe, main_frame=main_frame, nav_state=nav_state_iframe)
+    assert r_iframe.aborted is False
+    assert r_iframe.fulfilled is not None and r_iframe.fulfilled.status == 200
+    assert nav_state_iframe == {}
+
+    # 4. POST -> 303 See Other switches to GET on the redirected destination
+    r_post = FakeRoute(
+        "https://public.gov/api/search",
+        {
+            "https://public.gov/api/search": SimpleNamespace(status=303, headers={"location": "https://public.gov/api/results"}),
+            "https://public.gov/api/results": SimpleNamespace(status=200, headers={"content-type": "application/json"}),
+        },
+        is_nav=False,
+        method="POST",
+    )
+    f._handle_playwright_route(r_post, main_frame=main_frame)
+    assert r_post.aborted is False
+    assert r_post.fetched == [("https://public.gov/api/search", "POST"), ("https://public.gov/api/results", "GET")]
 
 
 def test_fetch_new_local_payloads_for_rows_dedupes_and_skips_unchanged(monkeypatch):
