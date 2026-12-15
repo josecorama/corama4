@@ -106,7 +106,7 @@ def test_rendered_html_blocks_non_public_url():
     assert f.rendered_html("http://127.0.0.1/internal") is None
 
 
-def test_ssrf_proxy_blocks_private_http_and_connect():
+def test_ssrf_proxy_blocks_private_http_and_connect(monkeypatch):
     import socket
     from urllib.parse import urlparse
 
@@ -120,6 +120,37 @@ def test_ssrf_proxy_blocks_private_http_and_connect():
         with socket.create_connection((p.hostname, p.port), timeout=5) as s:
             s.sendall(b"GET http://127.0.0.1:8080/secret HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n")
             assert b"403 Forbidden" in s.recv(1024)
+
+    # 3. Plain HTTP forwarding preserves ;params and forces Connection: close (no keep-alive reuse)
+    received = []
+
+    def fake_connect(host, port, scheme, url_check):
+        a, b = socket.socketpair()
+        def respond():
+            data = b.recv(4096)
+            received.append(data)
+            b.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+            b.close()
+        import threading
+        threading.Thread(target=respond, daemon=True).start()
+        return a
+
+    monkeypatch.setattr(L, "_connect_public", fake_connect)
+    with L._SsrfProxy(lambda u: True) as proxy_url:
+        p = urlparse(proxy_url)
+        with socket.create_connection((p.hostname, p.port), timeout=5) as s:
+            s.sendall(
+                b"GET http://public.gov/bids;jsessionid=abc?page=1 HTTP/1.1\r\n"
+                b"Host: public.gov\r\n"
+                b"Proxy-Connection: keep-alive\r\n"
+                b"Connection: keep-alive\r\n\r\n"
+            )
+            resp = s.recv(4096)
+            assert resp.endswith(b"ok")
+    forwarded = received[0].decode("iso-8859-1")
+    assert forwarded.startswith("GET /bids;jsessionid=abc?page=1 HTTP/1.1\r\n")
+    assert "Connection: close\r\n" in forwarded
+    assert "keep-alive" not in forwarded.lower()
 
 
 def test_fetch_new_local_payloads_for_rows_dedupes_and_skips_unchanged(monkeypatch):

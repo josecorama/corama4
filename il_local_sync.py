@@ -303,9 +303,15 @@ class _SsrfProxy:
                     return
                 try:
                     path = parsed.path or "/"
+                    if parsed.params:
+                        path = f"{path};{parsed.params}"
                     if parsed.query:
                         path = f"{path}?{parsed.query}"
-                    headers = [h for h in lines[1:] if not h.lower().startswith("proxy-connection:")]
+                    headers = [
+                        h for h in lines[1:]
+                        if not h.lower().startswith(("proxy-connection:", "connection:"))
+                    ]
+                    headers.append("Connection: close")
                     raw = f"{method} {path} {version}\r\n" + "\r\n".join(headers) + "\r\n\r\n"
                     upstream.sendall(raw.encode("iso-8859-1") + rest)
                     _relay_sockets(self.request, upstream)
