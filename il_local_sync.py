@@ -1104,12 +1104,17 @@ def fetch_new_local_payloads_for_rows(
     fetcher = Fetcher(playwright_fallback=playwright_fallback)
     accepted, reports = collect_local_candidates(unique_rows, fetcher=fetcher, max_seconds=max_seconds)
     if accepted:
+        from ingest_approval import pending_point_due_dates
         from sam_gov_sync import COLLECTION_NAME, _get_qdrant_client, collapse_solicitation_versions
         accepted = collapse_solicitation_versions(accepted)
         client = _get_qdrant_client()
         if client:
             stored = existing_due_dates(client, [p["point_key"] for p in accepted], COLLECTION_NAME)
             accepted = drop_unchanged(accepted, stored)
+        if accepted:
+            pending = pending_point_due_dates()
+            if pending:
+                accepted = drop_unchanged(accepted, pending)
     return accepted, reports, len(reports)
 
 

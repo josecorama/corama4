@@ -167,10 +167,12 @@ def test_fetch_new_local_payloads_for_rows_dedupes_and_skips_unchanged(monkeypat
         )
 
     monkeypatch.setattr(L, "collect_local_candidates", fake_collect)
+    import ingest_approval
     import sam_gov_sync
     monkeypatch.setattr(sam_gov_sync, "_get_qdrant_client", lambda: object())
     monkeypatch.setattr(sam_gov_sync, "collapse_solicitation_versions", lambda x: x)
     monkeypatch.setattr(L, "existing_due_dates", lambda c, keys, col: {"il-local:101/035/30:bid-1": "2027-01-05"})
+    monkeypatch.setattr(ingest_approval, "pending_point_due_dates", lambda: {})
 
     rows = [
         {"Code": "101/035/30", "bids_url": "https://www.rockfordil.gov/Bids.aspx"},
@@ -181,6 +183,11 @@ def test_fetch_new_local_payloads_for_rows_dedupes_and_skips_unchanged(monkeypat
     assert captured["pw"] is True
     assert checked == 1
     assert [p["point_key"] for p in accepted] == ["il-local:101/035/30:bid-2"]
+
+    # If bid-2 is already awaiting approval in a pending batch, radar skips it to avoid duplicate approval links
+    monkeypatch.setattr(ingest_approval, "pending_point_due_dates", lambda: {"il-local:101/035/30:bid-2": "2027-01-10"})
+    accepted2, _, _ = L.fetch_new_local_payloads_for_rows(rows, max_seconds=60, playwright_fallback=True)
+    assert accepted2 == []
 
 
 def test_run_pni_leads_triggers_radar_propose(monkeypatch, tmp_path):
