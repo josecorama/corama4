@@ -21,7 +21,9 @@ import ipaddress
 import logging
 import os
 import re
+import select
 import socket
+import socketserver
 import threading
 import time
 import uuid
@@ -202,6 +204,132 @@ def is_public_http_url(url: str) -> bool:
     return True
 
 
+def _connect_public(host: str, port: int, scheme: str, url_check: Callable[[str], bool]) -> Optional[socket.socket]:
+    """Validate host/URL and open a TCP socket directly to a verified public IP."""
+    check_url = f"{scheme}://{host}:{port}/"
+    if not url_check(check_url):
+        return None
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        return None
+    chosen = None
+    for family, socktype, proto, _, sockaddr in infos:
+        ip = ipaddress.ip_address(sockaddr[0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            return None
+        if chosen is None:
+            chosen = (family, socktype, proto, sockaddr)
+    if chosen is None:
+        return None
+    family, socktype, proto, sockaddr = chosen
+    sock = socket.socket(family, socktype, proto)
+    sock.settimeout(HTTP_TIMEOUT)
+    try:
+        sock.connect(sockaddr)
+        return sock
+    except OSError:
+        sock.close()
+        return None
+
+
+def _relay_sockets(a: socket.socket, b: socket.socket, timeout: float = HTTP_TIMEOUT) -> None:
+    try:
+        while True:
+            readable, _, _ = select.select([a, b], [], [], timeout)
+            if not readable:
+                break
+            for src in readable:
+                dst = b if src is a else a
+                data = src.recv(65536)
+                if not data:
+                    return
+                dst.sendall(data)
+    except OSError:
+        pass
+
+
+class _SsrfProxy:
+    """Ephemeral loopback HTTP/CONNECT proxy that enforces url_check on every Chromium connection."""
+
+    def __init__(self, url_check: Callable[[str], bool]):
+        self.url_check = url_check
+        self._server: Optional[socketserver.ThreadingTCPServer] = None
+        self._thread: Optional[threading.Thread] = None
+
+    def __enter__(self) -> str:
+        url_check = self.url_check
+
+        class _Handler(socketserver.BaseRequestHandler):
+            def handle(self):
+                self.request.settimeout(HTTP_TIMEOUT)
+                buf = b""
+                while b"\r\n\r\n" not in buf and len(buf) < 65536:
+                    chunk = self.request.recv(4096)
+                    if not chunk:
+                        return
+                    buf += chunk
+                head, _, rest = buf.partition(b"\r\n\r\n")
+                lines = head.decode("iso-8859-1", errors="replace").split("\r\n")
+                parts = lines[0].split(" ", 2) if lines else []
+                if len(parts) < 3:
+                    self.request.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
+                    return
+                method, target, version = parts
+                if method.upper() == "CONNECT":
+                    parsed = urlparse(f"//{target}")
+                    host, port = parsed.hostname or "", parsed.port or 443
+                    upstream = _connect_public(host, port, "https", url_check)
+                    if upstream is None:
+                        log.warning("[IL Local] Blocked Playwright CONNECT to non-public %s", target)
+                        self.request.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+                        return
+                    try:
+                        self.request.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                        if rest:
+                            upstream.sendall(rest)
+                        _relay_sockets(self.request, upstream)
+                    finally:
+                        upstream.close()
+                    return
+                parsed = urlparse(target)
+                if parsed.scheme != "http" or not parsed.hostname or not url_check(target):
+                    log.warning("[IL Local] Blocked Playwright HTTP to non-public %s", target)
+                    self.request.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+                    return
+                upstream = _connect_public(parsed.hostname, parsed.port or 80, "http", url_check)
+                if upstream is None:
+                    self.request.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+                    return
+                try:
+                    path = parsed.path or "/"
+                    if parsed.query:
+                        path = f"{path}?{parsed.query}"
+                    headers = [h for h in lines[1:] if not h.lower().startswith("proxy-connection:")]
+                    raw = f"{method} {path} {version}\r\n" + "\r\n".join(headers) + "\r\n\r\n"
+                    upstream.sendall(raw.encode("iso-8859-1") + rest)
+                    _relay_sockets(self.request, upstream)
+                finally:
+                    upstream.close()
+
+        class _Server(socketserver.ThreadingTCPServer):
+            allow_reuse_address = True
+            daemon_threads = True
+
+        self._server = _Server(("127.0.0.1", 0), _Handler)
+        port = self._server.server_address[1]
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+        return f"http://127.0.0.1:{port}"
+
+    def __exit__(self, *exc):
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+
+
 class Fetcher:
     """Small polite HTTP client: one session, timeouts, size cap, per-host delay."""
 
@@ -269,58 +397,6 @@ class Fetcher:
             return None
         return pdf_bytes_to_text(resp.content)
 
-    def _handle_playwright_route(
-        self,
-        route,
-        main_frame=None,
-        nav_state: Optional[Dict[str, str]] = None,
-    ) -> None:
-        """Enforce SSRF checks on every request and every HTTP redirect hop in Playwright."""
-        req = route.request
-        cur_url = req.url
-        if not cur_url.startswith(("http://", "https://")):
-            if cur_url.startswith(("data:", "blob:", "about:")):
-                route.continue_()
-            else:
-                route.abort()
-            return
-        if not self.url_check(cur_url):
-            route.abort()
-            return
-        is_main_nav = (
-            getattr(req, "is_navigation_request", lambda: False)()
-            and (main_frame is None or getattr(req, "frame", None) == main_frame)
-        )
-        method = (getattr(req, "method", None) or "GET").upper()
-        try:
-            for _ in range(MAX_REDIRECTS + 1):
-                fetch_kwargs: Dict[str, Any] = {"url": cur_url, "max_redirects": 0}
-                if method != (getattr(req, "method", None) or "GET").upper():
-                    fetch_kwargs["method"] = method
-                    fetch_kwargs["post_data"] = None
-                resp = route.fetch(**fetch_kwargs)
-                location = resp.headers.get("location") or resp.headers.get("Location")
-                if 300 <= resp.status < 400 and location:
-                    next_url = urljoin(cur_url, location)
-                    if not next_url.startswith(("http://", "https://")) or not self.url_check(next_url):
-                        log.warning("[IL Local] Blocked Playwright redirect to non-public URL %s", next_url)
-                        route.abort()
-                        return
-                    if is_main_nav and nav_state is not None:
-                        # Let rendered_html call page.goto(next_url) so window.location, origin, and charset stay native.
-                        nav_state["redirect"] = next_url
-                        route.abort()
-                        return
-                    if resp.status == 303 or (resp.status in (301, 302) and method == "POST"):
-                        method = "GET"
-                    cur_url = next_url
-                    continue
-                route.fulfill(response=resp)
-                return
-            route.abort()
-        except Exception:
-            route.abort()
-
     def rendered_html(self, url: str, timeout_ms: int = 20000) -> Optional[Tuple[str, str]]:
         """Render a public JS-driven bids page with Playwright Chromium (fallback only, never on 403/WAF)."""
         if not self.url_check(url):
@@ -333,30 +409,18 @@ class Fetcher:
             return None
         self._wait(url)
         try:
-            with sync_playwright() as p:
+            with _SsrfProxy(self.url_check) as proxy_url, sync_playwright() as p:
                 browser = p.chromium.launch(headless=True)
                 try:
-                    context = browser.new_context(user_agent=USER_AGENT)
+                    context = browser.new_context(user_agent=USER_AGENT, proxy={"server": proxy_url})
                     page = context.new_page()
-                    nav_state: Dict[str, str] = {}
-                    page.route("**/*", lambda route: self._handle_playwright_route(route, page.main_frame, nav_state))
-                    cur_url = url
-                    resp = None
-                    for _ in range(MAX_REDIRECTS + 1):
-                        nav_state.clear()
-                        try:
-                            resp = page.goto(cur_url, wait_until="load", timeout=timeout_ms)
-                        except Exception:
-                            if nav_state.get("redirect"):
-                                cur_url = nav_state["redirect"]
-                                continue
-                            raise
-                        if nav_state.get("redirect"):
-                            cur_url = nav_state["redirect"]
-                            continue
-                        break
-                    else:
-                        return None
+                    page.route(
+                        "**/*",
+                        lambda route: route.continue_()
+                        if route.request.url.startswith(("http://", "https://", "data:", "blob:", "about:"))
+                        else route.abort(),
+                    )
+                    resp = page.goto(url, wait_until="load", timeout=timeout_ms)
                     if resp is None or resp.status >= 400:
                         return None
                     page.wait_for_timeout(1500)

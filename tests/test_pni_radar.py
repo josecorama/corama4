@@ -106,93 +106,20 @@ def test_rendered_html_blocks_non_public_url():
     assert f.rendered_html("http://127.0.0.1/internal") is None
 
 
-def test_playwright_route_blocks_redirect_to_private_network():
-    f = L.Fetcher(delay=0, url_check=lambda u: "169.254.169.254" not in u, playwright_fallback=True)
-    main_frame = object()
-    iframe = object()
+def test_ssrf_proxy_blocks_private_http_and_connect():
+    import socket
+    from urllib.parse import urlparse
 
-    class FakeRoute:
-        def __init__(self, url, responses, is_nav=True, frame=None, method="GET"):
-            self.request = SimpleNamespace(
-                url=url,
-                is_navigation_request=lambda: is_nav,
-                frame=frame if frame is not None else main_frame,
-                method=method,
-            )
-            self._responses = responses
-            self.aborted = False
-            self.fulfilled = None
-            self.fetched = []
-
-        def fetch(self, url, max_redirects=0, **kwargs):
-            assert max_redirects == 0
-            self.fetched.append((url, kwargs.get("method", self.request.method)))
-            return self._responses[url]
-
-        def abort(self):
-            self.aborted = True
-
-        def fulfill(self, response=None):
-            self.fulfilled = response
-
-        def continue_(self):
-            pass
-
-    # 1. Multi-hop subresource redirect targeting private metadata IP -> aborted before connecting
-    r_bad = FakeRoute(
-        "https://public.gov/bids",
-        {
-            "https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "https://public.gov/step2"}),
-            "https://public.gov/step2": SimpleNamespace(status=302, headers={"location": "http://169.254.169.254/latest/meta-data/"}),
-        },
-        is_nav=False,
-    )
-    f._handle_playwright_route(r_bad, main_frame=main_frame)
-    assert r_bad.aborted is True
-    assert r_bad.fulfilled is None
-    assert [u for u, _ in r_bad.fetched] == ["https://public.gov/bids", "https://public.gov/step2"]
-
-    # 2. Main-frame navigation redirect records target for native page.goto (preserving window.location/origin/charset)
-    nav_state = {}
-    r_main = FakeRoute(
-        "https://public.gov/bids",
-        {"https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "https://public.gov/procurement/open-bids"})},
-        is_nav=True,
-        frame=main_frame,
-    )
-    f._handle_playwright_route(r_main, main_frame=main_frame, nav_state=nav_state)
-    assert r_main.aborted is True
-    assert nav_state["redirect"] == "https://public.gov/procurement/open-bids"
-
-    # 3. Iframe redirect does NOT overwrite main-frame nav_state and fulfills raw bytes without UTF-8 decoding
-    nav_state_iframe = {}
-    r_iframe = FakeRoute(
-        "https://public.gov/embed",
-        {
-            "https://public.gov/embed": SimpleNamespace(status=302, headers={"location": "https://public.gov/embed/v2"}),
-            "https://public.gov/embed/v2": SimpleNamespace(status=200, headers={"content-type": "text/html; charset=windows-1252"}),
-        },
-        is_nav=True,
-        frame=iframe,
-    )
-    f._handle_playwright_route(r_iframe, main_frame=main_frame, nav_state=nav_state_iframe)
-    assert r_iframe.aborted is False
-    assert r_iframe.fulfilled is not None and r_iframe.fulfilled.status == 200
-    assert nav_state_iframe == {}
-
-    # 4. POST -> 303 See Other switches to GET on the redirected destination
-    r_post = FakeRoute(
-        "https://public.gov/api/search",
-        {
-            "https://public.gov/api/search": SimpleNamespace(status=303, headers={"location": "https://public.gov/api/results"}),
-            "https://public.gov/api/results": SimpleNamespace(status=200, headers={"content-type": "application/json"}),
-        },
-        is_nav=False,
-        method="POST",
-    )
-    f._handle_playwright_route(r_post, main_frame=main_frame)
-    assert r_post.aborted is False
-    assert r_post.fetched == [("https://public.gov/api/search", "POST"), ("https://public.gov/api/results", "GET")]
+    with L._SsrfProxy(L.is_public_http_url) as proxy_url:
+        p = urlparse(proxy_url)
+        # 1. CONNECT to cloud metadata IP is rejected with 403
+        with socket.create_connection((p.hostname, p.port), timeout=5) as s:
+            s.sendall(b"CONNECT 169.254.169.254:443 HTTP/1.1\r\nHost: 169.254.169.254:443\r\n\r\n")
+            assert b"403 Forbidden" in s.recv(1024)
+        # 2. Plain HTTP GET to loopback is rejected with 403
+        with socket.create_connection((p.hostname, p.port), timeout=5) as s:
+            s.sendall(b"GET http://127.0.0.1:8080/secret HTTP/1.1\r\nHost: 127.0.0.1:8080\r\n\r\n")
+            assert b"403 Forbidden" in s.recv(1024)
 
 
 def test_fetch_new_local_payloads_for_rows_dedupes_and_skips_unchanged(monkeypatch):
