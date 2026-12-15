@@ -184,8 +184,12 @@ def test_fetch_new_local_payloads_for_rows_dedupes_and_skips_unchanged(monkeypat
     assert checked == 1
     assert [p["point_key"] for p in accepted] == ["il-local:101/035/30:bid-2"]
 
-    # If bid-2 is already awaiting approval in a pending batch, radar skips it to avoid duplicate approval links
-    monkeypatch.setattr(ingest_approval, "pending_point_due_dates", lambda: {"il-local:101/035/30:bid-2": "2027-01-10"})
+    # If bid-2 is already awaiting approval (even across multiple pending deadlines), radar skips it
+    monkeypatch.setattr(
+        ingest_approval,
+        "pending_point_due_dates",
+        lambda: {"il-local:101/035/30:bid-2": {"2027-01-10", "2027-01-15"}},
+    )
     accepted2, _, _ = L.fetch_new_local_payloads_for_rows(rows, max_seconds=60, playwright_fallback=True)
     assert accepted2 == []
 

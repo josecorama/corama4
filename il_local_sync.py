@@ -1111,7 +1111,7 @@ def fetch_new_local_payloads_for_rows(
         if accepted:
             pending = pending_point_due_dates()
             if pending:
-                accepted = drop_unchanged(accepted, pending)
+                accepted = [p for p in accepted if p["due_date"] not in pending.get(p["point_key"], ())]
     return accepted, reports, len(reports)
 
 
