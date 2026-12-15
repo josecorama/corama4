@@ -269,6 +269,35 @@ class Fetcher:
             return None
         return pdf_bytes_to_text(resp.content)
 
+    def _handle_playwright_route(self, route) -> None:
+        """Enforce SSRF checks on every request and every HTTP redirect hop in Playwright."""
+        cur_url = route.request.url
+        if not cur_url.startswith(("http://", "https://")):
+            if cur_url.startswith(("data:", "blob:", "about:")):
+                route.continue_()
+            else:
+                route.abort()
+            return
+        if not self.url_check(cur_url):
+            route.abort()
+            return
+        try:
+            for _ in range(MAX_REDIRECTS + 1):
+                resp = route.fetch(url=cur_url, max_redirects=0)
+                location = resp.headers.get("location") or resp.headers.get("Location")
+                if 300 <= resp.status < 400 and location:
+                    cur_url = urljoin(cur_url, location)
+                    if not cur_url.startswith(("http://", "https://")) or not self.url_check(cur_url):
+                        log.warning("[IL Local] Blocked Playwright redirect to non-public URL %s", cur_url)
+                        route.abort()
+                        return
+                    continue
+                route.fulfill(response=resp)
+                return
+            route.abort()
+        except Exception:
+            route.abort()
+
     def rendered_html(self, url: str, timeout_ms: int = 20000) -> Optional[Tuple[str, str]]:
         """Render a public JS-driven bids page with Playwright Chromium (fallback only, never on 403/WAF)."""
         if not self.url_check(url):
@@ -286,15 +315,7 @@ class Fetcher:
                 try:
                     context = browser.new_context(user_agent=USER_AGENT)
                     page = context.new_page()
-
-                    def _guard(route):
-                        req_url = route.request.url
-                        if req_url.startswith(("http://", "https://")) and not self.url_check(req_url):
-                            route.abort()
-                        else:
-                            route.continue_()
-
-                    page.route("**/*", _guard)
+                    page.route("**/*", self._handle_playwright_route)
                     resp = page.goto(url, wait_until="load", timeout=timeout_ms)
                     if resp is None or resp.status >= 400:
                         return None

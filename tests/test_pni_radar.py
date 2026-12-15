@@ -106,6 +106,52 @@ def test_rendered_html_blocks_non_public_url():
     assert f.rendered_html("http://127.0.0.1/internal") is None
 
 
+def test_playwright_route_blocks_redirect_to_private_network():
+    f = L.Fetcher(delay=0, url_check=lambda u: "169.254.169.254" not in u, playwright_fallback=True)
+
+    class FakeRoute:
+        def __init__(self, url, responses):
+            self.request = SimpleNamespace(url=url)
+            self._responses = responses
+            self.aborted = False
+            self.fulfilled = None
+            self.fetched = []
+
+        def fetch(self, url, max_redirects=0):
+            assert max_redirects == 0
+            self.fetched.append(url)
+            return self._responses[url]
+
+        def abort(self):
+            self.aborted = True
+
+        def fulfill(self, response=None):
+            self.fulfilled = response
+
+        def continue_(self):
+            pass
+
+    r_bad = FakeRoute(
+        "https://public.gov/bids",
+        {"https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "http://169.254.169.254/latest/meta-data/"})},
+    )
+    f._handle_playwright_route(r_bad)
+    assert r_bad.aborted is True
+    assert r_bad.fulfilled is None
+    assert r_bad.fetched == ["https://public.gov/bids"]
+
+    r_ok = FakeRoute(
+        "https://public.gov/bids",
+        {
+            "https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "https://public.gov/open-bids"}),
+            "https://public.gov/open-bids": SimpleNamespace(status=200, headers={}),
+        },
+    )
+    f._handle_playwright_route(r_ok)
+    assert r_ok.aborted is False
+    assert r_ok.fulfilled is not None and r_ok.fulfilled.status == 200
+
+
 def test_fetch_new_local_payloads_for_rows_dedupes_and_skips_unchanged(monkeypatch):
     captured = {}
 
