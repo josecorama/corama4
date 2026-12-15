@@ -110,11 +110,12 @@ def test_playwright_route_blocks_redirect_to_private_network():
     f = L.Fetcher(delay=0, url_check=lambda u: "169.254.169.254" not in u, playwright_fallback=True)
 
     class FakeRoute:
-        def __init__(self, url, responses):
-            self.request = SimpleNamespace(url=url)
+        def __init__(self, url, responses, is_nav=True):
+            self.request = SimpleNamespace(url=url, is_navigation_request=lambda: is_nav)
             self._responses = responses
             self.aborted = False
             self.fulfilled = None
+            self.fulfilled_body = None
             self.fetched = []
 
         def fetch(self, url, max_redirects=0):
@@ -125,31 +126,44 @@ def test_playwright_route_blocks_redirect_to_private_network():
         def abort(self):
             self.aborted = True
 
-        def fulfill(self, response=None):
+        def fulfill(self, response=None, body=None):
             self.fulfilled = response
+            self.fulfilled_body = body
 
         def continue_(self):
             pass
 
+    # Multi-hop redirect where the 2nd hop targets private metadata IP -> aborted before connecting
     r_bad = FakeRoute(
         "https://public.gov/bids",
-        {"https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "http://169.254.169.254/latest/meta-data/"})},
+        {
+            "https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "https://public.gov/step2"}),
+            "https://public.gov/step2": SimpleNamespace(status=302, headers={"location": "http://169.254.169.254/latest/meta-data/"}),
+        },
     )
     f._handle_playwright_route(r_bad)
     assert r_bad.aborted is True
     assert r_bad.fulfilled is None
-    assert r_bad.fetched == ["https://public.gov/bids"]
+    assert r_bad.fetched == ["https://public.gov/bids", "https://public.gov/step2"]
 
+    # Validated multi-hop navigation redirect injects <base href> and records final URL
+    nav_state = {}
     r_ok = FakeRoute(
         "https://public.gov/bids",
         {
             "https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "https://public.gov/procurement/open-bids"}),
+            "https://public.gov/procurement/open-bids": SimpleNamespace(
+                status=200,
+                headers={"content-type": "text/html"},
+                text=lambda: "<html><head><title>Bids</title></head><body></body></html>",
+            ),
         },
     )
-    f._handle_playwright_route(r_ok)
+    f._handle_playwright_route(r_ok, nav_state)
     assert r_ok.aborted is False
-    # Validated 3xx is fulfilled directly so Chromium updates page.url/base URL and re-checks the next hop
-    assert r_ok.fulfilled is not None and r_ok.fulfilled.status == 302
+    assert r_ok.fulfilled is not None and r_ok.fulfilled.status == 200
+    assert nav_state["url"] == "https://public.gov/procurement/open-bids"
+    assert '<base href="https://public.gov/procurement/open-bids">' in (r_ok.fulfilled_body or "")
 
 
 def test_fetch_new_local_payloads_for_rows_dedupes_and_skips_unchanged(monkeypatch):

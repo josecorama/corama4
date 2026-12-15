@@ -269,7 +269,7 @@ class Fetcher:
             return None
         return pdf_bytes_to_text(resp.content)
 
-    def _handle_playwright_route(self, route) -> None:
+    def _handle_playwright_route(self, route, nav_state: Optional[Dict[str, str]] = None) -> None:
         """Enforce SSRF checks on every request and every HTTP redirect hop in Playwright."""
         cur_url = route.request.url
         if not cur_url.startswith(("http://", "https://")):
@@ -282,16 +282,35 @@ class Fetcher:
             route.abort()
             return
         try:
-            resp = route.fetch(url=cur_url, max_redirects=0)
-            location = resp.headers.get("location") or resp.headers.get("Location")
-            if 300 <= resp.status < 400 and location:
-                next_url = urljoin(cur_url, location)
-                if not next_url.startswith(("http://", "https://")) or not self.url_check(next_url):
-                    log.warning("[IL Local] Blocked Playwright redirect to non-public URL %s", next_url)
-                    route.abort()
-                    return
-            # Returning a validated 3xx lets Chromium update page.url/base URL and re-enter this guard.
-            route.fulfill(response=resp)
+            for _ in range(MAX_REDIRECTS + 1):
+                resp = route.fetch(url=cur_url, max_redirects=0)
+                location = resp.headers.get("location") or resp.headers.get("Location")
+                if 300 <= resp.status < 400 and location:
+                    cur_url = urljoin(cur_url, location)
+                    if not cur_url.startswith(("http://", "https://")) or not self.url_check(cur_url):
+                        log.warning("[IL Local] Blocked Playwright redirect to non-public URL %s", cur_url)
+                        route.abort()
+                        return
+                    continue
+                is_nav = getattr(route.request, "is_navigation_request", lambda: False)()
+                if is_nav and cur_url != route.request.url:
+                    if nav_state is not None:
+                        nav_state["url"] = cur_url
+                    ctype = (resp.headers.get("content-type") or resp.headers.get("Content-Type") or "").lower()
+                    if "html" in ctype:
+                        from html import escape as _html_escape
+                        body = resp.text()
+                        if not re.search(r"<base\b", body, re.I):
+                            base_tag = f'<base href="{_html_escape(cur_url, quote=True)}">'
+                            if re.search(r"<head\b[^>]*>", body, re.I):
+                                body = re.sub(r"(<head\b[^>]*>)", rf"\1{base_tag}", body, count=1, flags=re.I)
+                            else:
+                                body = base_tag + body
+                        route.fulfill(response=resp, body=body)
+                        return
+                route.fulfill(response=resp)
+                return
+            route.abort()
         except Exception:
             route.abort()
 
@@ -312,12 +331,13 @@ class Fetcher:
                 try:
                     context = browser.new_context(user_agent=USER_AGENT)
                     page = context.new_page()
-                    page.route("**/*", self._handle_playwright_route)
+                    nav_state: Dict[str, str] = {}
+                    page.route("**/*", lambda route: self._handle_playwright_route(route, nav_state))
                     resp = page.goto(url, wait_until="load", timeout=timeout_ms)
                     if resp is None or resp.status >= 400:
                         return None
                     page.wait_for_timeout(1500)
-                    final_url = page.url
+                    final_url = nav_state.get("url") or page.url
                     if not self.url_check(final_url):
                         log.warning("[IL Local] Blocked Playwright redirect to non-public URL %s", final_url)
                         return None
