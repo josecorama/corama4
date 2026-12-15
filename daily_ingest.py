@@ -204,6 +204,12 @@ def run_propose_local_rows(
     log.info("[IL Local / %s] %d sources checked, %d new notices, %d sources held for review",
              label, checked, len(candidates), len(flagged))
     if not candidates:
+        if send_email and flagged:
+            send_mail(
+                recipients,
+                f"Corama IL local: {len(flagged)} sources need review ({today} - {label})",
+                f"<html><body>{_source_review_html(reports)}</body></html>",
+            )
         return 0
 
     token = create_pending_batch(

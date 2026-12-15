@@ -274,3 +274,33 @@ def test_run_propose_local_rows_creates_pending_batch(monkeypatch):
     assert len(created) == 1
     assert created[0][2]["trigger"] == "PNI radar"
     assert "PNI radar" in emailed[0]
+
+
+def test_run_propose_local_rows_sends_review_email_when_only_flagged(monkeypatch):
+    monkeypatch.setenv("IL_LOCAL_INGEST_ENABLED", "true")
+    monkeypatch.setattr(
+        daily_ingest,
+        "fetch_new_local_payloads_for_rows",
+        lambda rows, max_seconds, playwright_fallback=False: (
+            [],
+            [{"agency": "East St. Louis City", "code": "088/050/30", "passed": 0, "current": 5,
+              "reasons": {"no_description": 5}, "bids_url": "https://www.cesl.us/bids.aspx", "review": True}],
+            1,
+        ),
+    )
+    monkeypatch.setattr(daily_ingest, "dedupe", lambda c: c)
+    monkeypatch.setattr(daily_ingest, "collapse_solicitation_versions", lambda c: c)
+    emailed = []
+    monkeypatch.setattr(daily_ingest, "send_mail", lambda rec, subj, body: emailed.append((subj, body)))
+
+    rc = daily_ingest.run_propose_local_rows(
+        [{"Code": "088/050/30", "bids_url": "https://www.cesl.us/bids.aspx"}],
+        ["admin@corama.ai"],
+        "https://corama.ai",
+        True,
+        label="PNI radar",
+    )
+    assert rc == 0
+    assert len(emailed) == 1
+    assert "need review" in emailed[0][0] and "PNI radar" in emailed[0][0]
+    assert "East St. Louis City" in emailed[0][1]
