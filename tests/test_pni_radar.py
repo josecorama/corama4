@@ -143,13 +143,13 @@ def test_playwright_route_blocks_redirect_to_private_network():
     r_ok = FakeRoute(
         "https://public.gov/bids",
         {
-            "https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "https://public.gov/open-bids"}),
-            "https://public.gov/open-bids": SimpleNamespace(status=200, headers={}),
+            "https://public.gov/bids": SimpleNamespace(status=302, headers={"location": "https://public.gov/procurement/open-bids"}),
         },
     )
     f._handle_playwright_route(r_ok)
     assert r_ok.aborted is False
-    assert r_ok.fulfilled is not None and r_ok.fulfilled.status == 200
+    # Validated 3xx is fulfilled directly so Chromium updates page.url/base URL and re-checks the next hop
+    assert r_ok.fulfilled is not None and r_ok.fulfilled.status == 302
 
 
 def test_fetch_new_local_payloads_for_rows_dedupes_and_skips_unchanged(monkeypatch):

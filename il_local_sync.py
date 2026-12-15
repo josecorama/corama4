@@ -282,19 +282,16 @@ class Fetcher:
             route.abort()
             return
         try:
-            for _ in range(MAX_REDIRECTS + 1):
-                resp = route.fetch(url=cur_url, max_redirects=0)
-                location = resp.headers.get("location") or resp.headers.get("Location")
-                if 300 <= resp.status < 400 and location:
-                    cur_url = urljoin(cur_url, location)
-                    if not cur_url.startswith(("http://", "https://")) or not self.url_check(cur_url):
-                        log.warning("[IL Local] Blocked Playwright redirect to non-public URL %s", cur_url)
-                        route.abort()
-                        return
-                    continue
-                route.fulfill(response=resp)
-                return
-            route.abort()
+            resp = route.fetch(url=cur_url, max_redirects=0)
+            location = resp.headers.get("location") or resp.headers.get("Location")
+            if 300 <= resp.status < 400 and location:
+                next_url = urljoin(cur_url, location)
+                if not next_url.startswith(("http://", "https://")) or not self.url_check(next_url):
+                    log.warning("[IL Local] Blocked Playwright redirect to non-public URL %s", next_url)
+                    route.abort()
+                    return
+            # Returning a validated 3xx lets Chromium update page.url/base URL and re-enter this guard.
+            route.fulfill(response=resp)
         except Exception:
             route.abort()
 
