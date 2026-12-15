@@ -46,7 +46,7 @@ from sam_gov_sync import (
     remove_duplicate_solicitations,
     remove_expired_contracts,
 )
-from il_local_sync import SOURCE_LABEL, fetch_new_local_payloads
+from il_local_sync import SOURCE_LABEL, fetch_new_local_payloads, fetch_new_local_payloads_for_rows
 from bidbuy_sync import fetch_new_payloads as fetch_bidbuy_payloads
 from ingest_approval import create_pending_batch
 from ingest_email import build_preview_html, build_result_html, dedupe
@@ -181,6 +181,49 @@ def _source_review_html(reports: List[Dict[str, Any]]) -> str:
         "<table border=\"1\" cellpadding=\"4\" cellspacing=\"0\"><tr><th>Unit</th><th>Passed</th>"
         f"<th>Reasons</th><th>Link</th></tr>{rows}</table>"
     )
+
+
+def run_propose_local_rows(
+    rows: List[Dict[str, str]],
+    recipients: List[str],
+    base_url: str,
+    send_email: bool,
+    label: str = "PNI radar",
+    playwright_fallback: bool = False,
+) -> int:
+    """Propose new IL local bids discovered from an explicit set of sources (e.g. PNI leads)."""
+    if os.getenv("IL_LOCAL_INGEST_ENABLED", "true").lower() != "true" or not rows:
+        return 0
+    max_seconds = float(os.getenv("PNI_RADAR_MAX_SECONDS", "900"))
+    candidates, reports, checked = fetch_new_local_payloads_for_rows(
+        rows, max_seconds=max_seconds, playwright_fallback=playwright_fallback,
+    )
+    candidates = collapse_solicitation_versions(dedupe(candidates))
+    flagged = [r for r in reports if r.get("review")]
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    log.info("[IL Local / %s] %d sources checked, %d new notices, %d sources held for review",
+             label, checked, len(candidates), len(flagged))
+    if not candidates:
+        return 0
+
+    token = create_pending_batch(
+        candidates,
+        source=SOURCE_LABEL,
+        extra={"sources_checked": checked, "sources_review": flagged, "trigger": label},
+    )
+    if not token:
+        log.error("[IL Local / %s] Could not store pending batch (Firebase unavailable).", label)
+        return 1
+    confirm_url = f"{base_url.rstrip('/')}/api/ingest/confirm/{token}"
+    reject_url = f"{base_url.rstrip('/')}/api/ingest/reject/{token}"
+    log.info("[IL Local / %s] Pending batch created with %d notices; approval links sent by email",
+             label, len(candidates))
+    if send_email:
+        body = build_preview_html(candidates, confirm_url, reject_url)
+        review = _source_review_html(reports)
+        body = body.replace("</body>", review + "</body>") if "</body>" in body else body + review
+        send_mail(recipients, f"Corama: approve {len(candidates)} Illinois local notices ({today} - {label})", body)
+    return 0
 
 
 def run_propose_local(recipients: List[str], base_url: str, send_email: bool) -> int:

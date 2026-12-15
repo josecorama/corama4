@@ -205,11 +205,17 @@ def is_public_http_url(url: str) -> bool:
 class Fetcher:
     """Small polite HTTP client: one session, timeouts, size cap, per-host delay."""
 
-    def __init__(self, delay: float = 1.0, url_check: Callable[[str], bool] = is_public_http_url):
+    def __init__(
+        self,
+        delay: float = 1.0,
+        url_check: Callable[[str], bool] = is_public_http_url,
+        playwright_fallback: bool = False,
+    ):
         self.session = requests.Session()
         self.session.headers["User-Agent"] = USER_AGENT
         self.delay = delay
         self.url_check = url_check
+        self.playwright_fallback = playwright_fallback
         self._last: Dict[str, float] = {}
 
     def _wait(self, url: str) -> None:
@@ -262,6 +268,47 @@ class Fetcher:
         if resp is None or not resp.content.startswith(b"%PDF"):
             return None
         return pdf_bytes_to_text(resp.content)
+
+    def rendered_html(self, url: str, timeout_ms: int = 20000) -> Optional[Tuple[str, str]]:
+        """Render a public JS-driven bids page with Playwright Chromium (fallback only, never on 403/WAF)."""
+        if not self.url_check(url):
+            log.warning("[IL Local] Blocked non-public URL for Playwright %s", url)
+            return None
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            log.info("[IL Local] Playwright unavailable; skipping JS fallback for %s", url)
+            return None
+        self._wait(url)
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=True)
+                try:
+                    context = browser.new_context(user_agent=USER_AGENT)
+                    page = context.new_page()
+
+                    def _guard(route):
+                        req_url = route.request.url
+                        if req_url.startswith(("http://", "https://")) and not self.url_check(req_url):
+                            route.abort()
+                        else:
+                            route.continue_()
+
+                    page.route("**/*", _guard)
+                    resp = page.goto(url, wait_until="load", timeout=timeout_ms)
+                    if resp is None or resp.status >= 400:
+                        return None
+                    page.wait_for_timeout(1500)
+                    final_url = page.url
+                    if not self.url_check(final_url):
+                        log.warning("[IL Local] Blocked Playwright redirect to non-public URL %s", final_url)
+                        return None
+                    return page.content(), final_url
+                finally:
+                    browser.close()
+        except Exception as e:
+            log.info("[IL Local] Playwright render %s failed: %s", url, type(e).__name__)
+            return None
 
 
 class OcrText(str):
@@ -858,6 +905,26 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
         notice = notice_from_html(row, html, final_url, fetcher, today)
         if notice:
             notices.append(notice)
+    if not notices and not pdfs and not details and getattr(fetcher, "playwright_fallback", False):
+        rendered = fetcher.rendered_html(final_url)
+        if rendered:
+            r_html, r_url = rendered
+            r_list_url = civicplus_list_url(r_url, r_html)
+            if r_list_url:
+                return fetch_civicplus(row, r_list_url, fetcher, today, limit, skip_ids)
+            r_pdfs, r_details = notice_links(r_html, r_url)
+            notices = fetch_pdf_notices(row, r_pdfs, r_url, fetcher, today, limit, skip_ids)
+            for url, _ in r_details[:max(0, limit - len(notices))]:
+                if f"il-local:{row.get('Code', '')}:{url}" in skip_ids:
+                    continue
+                page = fetcher.html(url)
+                notice = notice_from_html(row, page[0], url, fetcher, today, base_url=page[1]) if page else None
+                if notice:
+                    notices.append(notice)
+            if not notices and not r_pdfs and not r_details and is_single_notice_page(r_html):
+                notice = notice_from_html(row, r_html, r_url, fetcher, today)
+                if notice:
+                    notices.append(notice)
     return notices
 
 
@@ -992,6 +1059,37 @@ def existing_due_dates(client, keys: List[str], collection: str) -> Dict[str, st
 def drop_unchanged(payloads: List[Dict[str, Any]], stored: Dict[str, str]) -> List[Dict[str, Any]]:
     """Keep new notices and stored ones whose due date changed (re-upsert updates them)."""
     return [p for p in payloads if p["point_key"] not in stored or stored[p["point_key"]] != p["due_date"]]
+
+
+def fetch_new_local_payloads_for_rows(
+    rows: List[Dict[str, str]],
+    max_seconds: float,
+    playwright_fallback: bool = False,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
+    """Run IL local extraction for an explicit list of registry rows (e.g. PNI radar leads)."""
+    seen: set = set()
+    unique_rows: List[Dict[str, str]] = []
+    for r in rows:
+        url = (r.get("bids_url") or "").strip()
+        if not url:
+            continue
+        key = url.rstrip("/").lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_rows.append(r)
+    if not unique_rows:
+        return [], [], 0
+    fetcher = Fetcher(playwright_fallback=playwright_fallback)
+    accepted, reports = collect_local_candidates(unique_rows, fetcher=fetcher, max_seconds=max_seconds)
+    if accepted:
+        from sam_gov_sync import COLLECTION_NAME, _get_qdrant_client, collapse_solicitation_versions
+        accepted = collapse_solicitation_versions(accepted)
+        client = _get_qdrant_client()
+        if client:
+            stored = existing_due_dates(client, [p["point_key"] for p in accepted], COLLECTION_NAME)
+            accepted = drop_unchanged(accepted, stored)
+    return accepted, reports, len(reports)
 
 
 def fetch_new_local_payloads(per_run: int, max_seconds: float) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
