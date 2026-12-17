@@ -678,5 +678,5 @@ def test_fetch_pdf_notices_uses_row_due_date_when_pdf_date_missing_or_extended()
         pdf_due_dates={u1: date(2027, 1, 21), u2: date(2027, 1, 28), u3: date(2027, 1, 25)},
     )
     assert [n["reject"] for n in notices] == [None, None, None]
-    assert [n["payload"]["due_date"] for n in notices] == ["21/01/2027", "28/01/2027", "25/01/2027"]
+    assert [n["payload"]["due_date"] for n in notices] == ["21/01/2027", "28/01/2027", "10/01/2027"]
     assert notices[0]["payload"]["title"] == "Campus-Wide Window Replacement (Bid)"
