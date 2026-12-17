@@ -788,7 +788,7 @@ def _pdf_row_context(a) -> Tuple[str, Optional[date], bool]:
 
 
 def notice_links_with_context(
-    html: str, page_url: str
+    html: str, page_url: str, today: Optional[date] = None
 ) -> Tuple[List[Tuple[str, str]], List[Tuple[str, str]], Dict[str, str], Dict[str, date]]:
     """(pdf_links, detail_links, pdf_row_titles, pdf_due_dates) extracted from a bids page."""
     soup = page_soup(html)
@@ -820,7 +820,15 @@ def notice_links_with_context(
         elif urlparse(url).netloc.lower().replace("www.", "") == host and url.rstrip("/") != page_url.rstrip("/"):
             if DETAIL_PATH_RX.search(urlparse(url).path) and LINK_KEYWORD_RX.search(label):
                 details.setdefault(url, anchor)
-    rank = lambda kv: (0 if kv[0] in pdf_due_dates else 1, 0 if LINK_KEYWORD_RX.search(f"{kv[1]} {pdf_row_titles.get(kv[0], '')} {unquote(kv[0])}") else 1)
+    def _date_tier(url: str) -> int:
+        due = pdf_due_dates.get(url)
+        if due is None:
+            return 1
+        if today is not None and due < today:
+            return 2
+        return 0
+
+    rank = lambda kv: (_date_tier(kv[0]), 0 if LINK_KEYWORD_RX.search(f"{kv[1]} {pdf_row_titles.get(kv[0], '')} {unquote(kv[0])}") else 1)
     return sorted(pdfs.items(), key=rank), list(details.items()), pdf_row_titles, pdf_due_dates
 
 
@@ -910,7 +918,7 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
     list_url = civicplus_list_url(final_url, html)
     if list_url:
         return fetch_civicplus(row, list_url, fetcher, today, limit, skip_ids)
-    pdfs, details, pdf_row_titles, pdf_due_dates = notice_links_with_context(html, final_url)
+    pdfs, details, pdf_row_titles, pdf_due_dates = notice_links_with_context(html, final_url, today=today)
     notices = fetch_pdf_notices(row, pdfs, final_url, fetcher, today, limit, skip_ids,
                                 pdf_row_titles=pdf_row_titles, pdf_due_dates=pdf_due_dates)
     for url, _ in details[:max(0, limit - len(notices))]:

@@ -630,6 +630,22 @@ def test_pdf_row_context_extracts_title_due_date_and_skips_closed():
     _, _, _, multi_dates = L.notice_links_with_context(multi_html, "https://kish.edu/business-services/")
     assert multi_dates["https://kish.edu/pdfs/roof.pdf"] == date(2027, 1, 25)
 
+    mixed_html = """
+    <html><body>
+      <p><strong>Old Archive Bid</strong> Nov. 10, 2025 <a href="/pdfs/old.pdf">View Documents</a></p>
+      <p><a href="/pdfs/undated-rfp.pdf">RFP Undated Open</a></p>
+      <p><strong>Current Open Bid</strong> Jan. 25, 2027 <a href="/pdfs/open.pdf">View Documents</a></p>
+    </body></html>
+    """
+    mixed_pdfs, _, _, _ = L.notice_links_with_context(
+        mixed_html, "https://kish.edu/business-services/", today=date(2026, 12, 17)
+    )
+    assert [u for u, _ in mixed_pdfs] == [
+        "https://kish.edu/pdfs/open.pdf",
+        "https://kish.edu/pdfs/undated-rfp.pdf",
+        "https://kish.edu/pdfs/old.pdf",
+    ]
+
 
 def test_fetch_pdf_notices_uses_row_due_date_when_pdf_date_missing_or_extended():
     from datetime import date
