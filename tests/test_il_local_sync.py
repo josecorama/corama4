@@ -621,6 +621,15 @@ def test_pdf_row_context_extracts_title_due_date_and_skips_closed():
     assert row_titles["https://kish.edu/pdfs/shear.pdf"] == "Revised Industrial Shear for Welding (RFP)"
     assert due_dates["https://kish.edu/pdfs/window.pdf"] == date(2027, 1, 21)
 
+    multi_html = """
+    <html><body>
+      <p><strong>Roof Replacement (RFP)</strong> Posted Jan. 5, 2027. Pre-bid walk Jan. 10, 2027. Bids due Jan. 25, 2027
+        <a href="/pdfs/roof.pdf">View Documents</a></p>
+    </body></html>
+    """
+    _, _, _, multi_dates = L.notice_links_with_context(multi_html, "https://kish.edu/business-services/")
+    assert multi_dates["https://kish.edu/pdfs/roof.pdf"] == date(2027, 1, 25)
+
 
 def test_fetch_pdf_notices_uses_row_due_date_when_pdf_date_missing_or_extended():
     from datetime import date

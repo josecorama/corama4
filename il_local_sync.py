@@ -771,11 +771,19 @@ def _pdf_row_context(a) -> Tuple[str, Optional[date], bool]:
             row_title = cand
             break
     row_due = None
-    dm = DATE_RX.search(row_text)
-    if dm:
-        before = row_text[max(0, dm.start() - 30):dm.start()]
-        if not re.search(r"(?i)\b(?:issued|posted|dated|published|awarded)\b", before):
-            row_due = parse_date(dm.group(1))
+    labeled_due = None
+    for dm in DATE_RX.finditer(row_text):
+        before = row_text[max(0, dm.start() - 35):dm.start()]
+        if re.search(r"(?i)\b(?:issued|posted|dated|published|awarded|pre[\s-]?bid|site[\s-]?visit|walk[\s-]?through)\b", before):
+            continue
+        parsed = parse_date(dm.group(1))
+        if not parsed:
+            continue
+        if re.search(r"(?i)\b(?:due|clos(?:e|es|ing)|deadline|open(?:ing)?|until|submi(?:t|ssion)|received)\b", before):
+            labeled_due = parsed
+        elif row_due is None:
+            row_due = parsed
+    row_due = labeled_due or row_due
     return row_title, row_due, False
 
 
