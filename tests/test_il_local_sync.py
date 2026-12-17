@@ -645,16 +645,22 @@ def test_fetch_pdf_notices_uses_row_due_date_when_pdf_date_missing_or_extended()
     today = date(2026, 12, 17)
     u1 = "https://kish.edu/pdfs/window.pdf"
     u2 = "https://kish.edu/pdfs/landscape.pdf"
+    u3 = "https://kish.edu/pdfs/extended.pdf"
     fetcher = _FakeFetcher({
         u1: "ADVERTISEMENT FOR BIDS. Sealed bids will be received until November 24, 2026. " + "scope " * 80,
         u2: "INVITATION FOR BID. Opening Date: Thursday, January28th at 10:00a.m. " + "scope " * 80,
+        u3: "ADVERTISEMENT FOR BIDS. Sealed bids will be received until January 10, 2027. " + "scope " * 80,
     })
     notices = L.fetch_pdf_notices(
         row,
-        [(u1, "Campus-Wide Window Replacement (Bid)"), (u2, "3-Year Landscaping Maintenance Contract")],
+        [
+            (u1, "Campus-Wide Window Replacement (Bid)"),
+            (u2, "3-Year Landscaping Maintenance Contract"),
+            (u3, "HVAC Chiller Replacement (Bid)"),
+        ],
         row["bids_url"], fetcher, today, limit=5, skip_ids=set(),
-        pdf_due_dates={u1: date(2027, 1, 21), u2: date(2027, 1, 28)},
+        pdf_due_dates={u1: date(2027, 1, 21), u2: date(2027, 1, 28), u3: date(2027, 1, 25)},
     )
-    assert [n["reject"] for n in notices] == [None, None]
-    assert [n["payload"]["due_date"] for n in notices] == ["21/01/2027", "28/01/2027"]
+    assert [n["reject"] for n in notices] == [None, None, None]
+    assert [n["payload"]["due_date"] for n in notices] == ["21/01/2027", "28/01/2027", "25/01/2027"]
     assert notices[0]["payload"]["title"] == "Campus-Wide Window Replacement (Bid)"

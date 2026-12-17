@@ -853,7 +853,7 @@ def fetch_pdf_notices(row, pdf_links, page_url, fetcher, today, limit, skip_ids,
             continue  # a PDF on the bids page that is not a solicitation
         pdf_due = find_due_date(text, today)
         row_due = pdf_due_dates.get(url)
-        due = row_due if (row_due and row_due >= today and (not pdf_due or pdf_due < today)) else (pdf_due or row_due)
+        due = row_due if (row_due and row_due >= today and (not pdf_due or row_due > pdf_due)) else (pdf_due or row_due)
         title = _anchor_title(title_hint, url)
         out.append(build_notice(
             row, native_id=url, title=title, text=text, description_source=_pdf_source(text),
