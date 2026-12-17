@@ -623,7 +623,7 @@ def test_pdf_row_context_extracts_title_due_date_and_skips_closed():
 
     multi_html = """
     <html><body>
-      <p><strong>Roof Replacement (RFP)</strong> Posted Jan. 5, 2027. Pre-bid walk Jan. 10, 2027. Bids due Jan. 25, 2027
+      <p><strong>Roof Replacement (RFP)</strong> Posted Jan. 5, 2027. Pre-bid walk Jan. 10, 2027. Bids due Jan. 25, 2027 (Addendum Jan. 28, 2027)
         <a href="/pdfs/roof.pdf">View Documents</a></p>
     </body></html>
     """
