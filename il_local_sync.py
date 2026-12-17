@@ -77,7 +77,8 @@ EXCLUDE_DOC_RX = re.compile(
     r"addend|\bad\d\b|\bmap\b|survey|report|budget|audit|ordinance|permit|application|\bw-?9\b|policy|diversity|"
     r"tax[\s_-]?exempt|registering|newsletter|calendar|brochure|handbook|menu|project[\s_-]?manual|bid[\s_-]?form|"
     r"tabu|pre[\s_-]?(?:bid|proposal|quote|submittal)[\s_-]?(?:conference|meeting)?[\s_-]?(?:presentation|slides|minutes|sign)|"
-    r"presentation|slides|q\s?&\s?a\b|questions?[\s_-]?(?:and|&)[\s_-]?answers?",
+    r"presentation|slides|q\s?&\s?a\b|questions?[\s_-]?(?:and|&)[\s_-]?answers?|"
+    r"opening[\s_-]?sheets?|bid[\s_-]?approval|approval[\s_-]?(?:for|of)|board[\s_-]?approval|incomplete[\s_-]?bid",
     re.I,
 )
 DETAIL_PATH_RX = re.compile(
@@ -109,7 +110,7 @@ GENERIC_TITLE_RX = re.compile(
     r"^(?:(?:request for|invitation (?:to|for)|notice (?:to|of)|advertisement for|ad for|call for) (?:sealed )?"
     r"(?:proposals?|bids?|quotes?|quotations?|qualifications?|bidders|bid letting)(?: (?:document|packet|notice)s?)?|"
     r"bids?(?: ?(?:/|and|&) ?(?:requests? for proposals?|rfps?|rfqs?))?|bid (?:documents?|packet|package|notice|specs?)|"
-    r"rfps?|rfqs?|itbs?|ifbs?|legal notice|view notice|notice|public notice|document|specifications?|"
+    r"rfps?|rfqs?|itbs?|ifbs?|legal notice|view notice|notice|public notice|documents?|specifications?|"
     r"(?:bid|solicitation|opportunity|project|rfp|rfq) (?:details?|information))$",
     re.I,
 )
@@ -129,7 +130,12 @@ CONTRACT_NUMBER_RX = re.compile(
     r"\b(?:ITB|IFB|RFP|RFQ|RFI|Bid|Solicitation)\s*(?:No\.?|Number|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9\-./]{0,24}[A-Z0-9])(?![A-Z0-9])",
     re.I,
 )
-GENERIC_ANCHOR_RX = re.compile(r"^(pdf|view|download|here|click here|read (?:bid )?notice|more|details?|link|document\(?s?\)?)$", re.I)
+GENERIC_ANCHOR_RX = re.compile(
+    r"^(pdf|view|download|here|click here|read (?:bid )?notice|more|details?|link|document\(?s?\)?|"
+    r"(?:view|download|open|see) (?:the )?(?:(?:bid|rfp|rfq|solicitation) )?(?:documents?|details?|notice|pdf|packet|file))$",
+    re.I,
+)
+CLOSED_ROW_RX = re.compile(r"\b(?:no award|awarded|closed|cancelled|canceled)\b", re.I)
 
 GOVERNMENT_LEVELS = {
     "county": "county", "city": "municipal", "village": "municipal", "town": "municipal",
@@ -748,11 +754,40 @@ def fetch_civicplus(row, list_url, fetcher, today, limit, skip_ids) -> List[Dict
     return out
 
 
-def notice_links(html: str, page_url: str) -> Tuple[List[Tuple[str, str]], List[Tuple[str, str]]]:
-    """(pdf_links, detail_links) as (url, anchor) pairs from a bids page."""
+def _pdf_row_context(a) -> Tuple[str, Optional[date], bool]:
+    """Extract (title, fallback_due_date, is_closed) from a PDF link's immediate row/block."""
+    parent = a.find_parent(["p", "li", "tr"])
+    if not parent:
+        return "", None, False
+    row_text = re.sub(r"\s+", " ", parent.get_text(" ", strip=True))
+    if len(row_text) > 400:
+        return "", None, False
+    if CLOSED_ROW_RX.search(row_text):
+        return "", None, True
+    row_title = ""
+    for tag in parent.find_all(["strong", "b", "h3", "h4"]):
+        cand = re.sub(r"\s+", " ", tag.get_text(" ", strip=True))
+        if 6 <= len(cand) <= 120 and not GENERIC_ANCHOR_RX.match(cand) and not DATE_RX.search(cand):
+            row_title = cand
+            break
+    row_due = None
+    dm = DATE_RX.search(row_text)
+    if dm:
+        before = row_text[max(0, dm.start() - 30):dm.start()]
+        if not re.search(r"(?i)\b(?:issued|posted|dated|published|awarded)\b", before):
+            row_due = parse_date(dm.group(1))
+    return row_title, row_due, False
+
+
+def notice_links_with_context(
+    html: str, page_url: str
+) -> Tuple[List[Tuple[str, str]], List[Tuple[str, str]], Dict[str, str], Dict[str, date]]:
+    """(pdf_links, detail_links, pdf_row_titles, pdf_due_dates) extracted from a bids page."""
     soup = page_soup(html)
     host = urlparse(page_url).netloc.lower().replace("www.", "")
     pdfs: Dict[str, str] = {}
+    pdf_row_titles: Dict[str, str] = {}
+    pdf_due_dates: Dict[str, date] = {}
     details: Dict[str, str] = {}
     for a in soup.find_all("a", href=True):
         url = urljoin(page_url, a["href"]).split("#")[0]
@@ -762,6 +797,13 @@ def notice_links(html: str, page_url: str) -> Tuple[List[Tuple[str, str]], List[
             continue
         is_pdf = re.search(r"\.pdf($|\?)|/DocumentCenter/View/\d+", url, re.I)
         if is_pdf:
+            row_title, row_due, is_closed = _pdf_row_context(a)
+            if is_closed:
+                continue
+            if row_title and (not anchor or GENERIC_ANCHOR_RX.match(anchor)) and url not in pdf_row_titles:
+                pdf_row_titles[url] = row_title
+            if row_due and url not in pdf_due_dates:
+                pdf_due_dates[url] = row_due
             best = pdfs.get(url, "")
             if not best or (GENERIC_ANCHOR_RX.match(best) and not GENERIC_ANCHOR_RX.match(anchor)) or (
                 len(anchor) > len(best) and not GENERIC_ANCHOR_RX.match(anchor)
@@ -770,8 +812,14 @@ def notice_links(html: str, page_url: str) -> Tuple[List[Tuple[str, str]], List[
         elif urlparse(url).netloc.lower().replace("www.", "") == host and url.rstrip("/") != page_url.rstrip("/"):
             if DETAIL_PATH_RX.search(urlparse(url).path) and LINK_KEYWORD_RX.search(label):
                 details.setdefault(url, anchor)
-    rank = lambda kv: 0 if LINK_KEYWORD_RX.search(f"{kv[1]} {unquote(kv[0])}") else 1
-    return sorted(pdfs.items(), key=rank), list(details.items())
+    rank = lambda kv: (0 if kv[0] in pdf_due_dates else 1, 0 if LINK_KEYWORD_RX.search(f"{kv[1]} {pdf_row_titles.get(kv[0], '')} {unquote(kv[0])}") else 1)
+    return sorted(pdfs.items(), key=rank), list(details.items()), pdf_row_titles, pdf_due_dates
+
+
+def notice_links(html: str, page_url: str) -> Tuple[List[Tuple[str, str]], List[Tuple[str, str]]]:
+    """(pdf_links, detail_links) as (url, anchor) pairs from a bids page."""
+    pdfs, details, _, _ = notice_links_with_context(html, page_url)
+    return pdfs, details
 
 
 def _anchor_title(anchor: str, url: str) -> str:
@@ -780,20 +828,29 @@ def _anchor_title(anchor: str, url: str) -> str:
     return title_from_url(url)
 
 
-def fetch_pdf_notices(row, pdf_links, page_url, fetcher, today, limit, skip_ids) -> List[Dict[str, Any]]:
+def fetch_pdf_notices(row, pdf_links, page_url, fetcher, today, limit, skip_ids,
+                      pdf_row_titles: Optional[Dict[str, str]] = None,
+                      pdf_due_dates: Optional[Dict[str, date]] = None) -> List[Dict[str, Any]]:
     out = []
+    pdf_row_titles = pdf_row_titles or {}
+    pdf_due_dates = pdf_due_dates or {}
     for url, anchor in pdf_links[:limit]:
         if f"il-local:{row.get('Code', '')}:{url}" in skip_ids:
             continue
         text = fetcher.pdf_text(url)
         if text is None:
             continue
-        if text and not BID_LANGUAGE_RX.search(text[:8000]) and not LINK_KEYWORD_RX.search(f"{anchor} {unquote(url)}"):
+        title_hint = pdf_row_titles.get(url) or anchor
+        if text and not BID_LANGUAGE_RX.search(text[:8000]) and not LINK_KEYWORD_RX.search(f"{title_hint} {unquote(url)}"):
             continue  # a PDF on the bids page that is not a solicitation
+        pdf_due = find_due_date(text, today)
+        row_due = pdf_due_dates.get(url)
+        due = row_due if (row_due and row_due >= today and (not pdf_due or pdf_due < today)) else (pdf_due or row_due)
+        title = _anchor_title(title_hint, url)
         out.append(build_notice(
-            row, native_id=url, title=_anchor_title(anchor, url), text=text, description_source=_pdf_source(text),
-            detail_url=url, documents=[{"name": _anchor_title(anchor, url), "url": url, "kind": "pdf"}],
-            today=today,
+            row, native_id=url, title=title, text=text, description_source=_pdf_source(text),
+            detail_url=url, documents=[{"name": title, "url": url, "kind": "pdf"}],
+            today=today, due=due,
         ))
     return out
 
@@ -845,8 +902,9 @@ def fetch_source(row: Dict[str, str], fetcher: Fetcher, today: date,
     list_url = civicplus_list_url(final_url, html)
     if list_url:
         return fetch_civicplus(row, list_url, fetcher, today, limit, skip_ids)
-    pdfs, details = notice_links(html, final_url)
-    notices = fetch_pdf_notices(row, pdfs, final_url, fetcher, today, limit, skip_ids)
+    pdfs, details, pdf_row_titles, pdf_due_dates = notice_links_with_context(html, final_url)
+    notices = fetch_pdf_notices(row, pdfs, final_url, fetcher, today, limit, skip_ids,
+                                pdf_row_titles=pdf_row_titles, pdf_due_dates=pdf_due_dates)
     for url, _ in details[:max(0, limit - len(notices))]:
         if f"il-local:{row.get('Code', '')}:{url}" in skip_ids:
             continue

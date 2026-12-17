@@ -600,3 +600,52 @@ def test_content_text_survives_comments_inline_images_and_nul_separators():
     stream = (b"BT (Bids due) Tj\x00ET % a < comment\nBI /W 1 /H 1 ID \x01<(\xff EI "
               b"BT (Scope of work) Tj ET")
     assert _content_text(stream) == "Bids due\nScope of work"
+
+
+def test_pdf_row_context_extracts_title_due_date_and_skips_closed():
+    from datetime import date
+    html = """
+    <html><body>
+      <p><strong>Revised Industrial Shear for Welding (RFP)</strong><br/>Jan. 13, 2027<br/>
+        <a href="/pdfs/shear.pdf">View Documents</a></p>
+      <p><strong>Campus-Wide Window Replacement (Bid)</strong><br/>Jan. 21, 2027<br/>
+        <a href="/pdfs/window.pdf">View Documents</a></p>
+      <p><strong>Old Scoreboard (RFP)</strong><br/>No Award — Nov. 17, 2026<br/>
+        <a href="/pdfs/scoreboard.pdf">View Documents</a></p>
+      <p><a href="/pdfs/Roofing-Bid-Opening-Sheets.pdf">View Documents</a></p>
+    </body></html>
+    """
+    pdfs, _, row_titles, due_dates = L.notice_links_with_context(html, "https://kish.edu/business-services/")
+    urls = [u for u, _ in pdfs]
+    assert urls == ["https://kish.edu/pdfs/shear.pdf", "https://kish.edu/pdfs/window.pdf"]
+    assert row_titles["https://kish.edu/pdfs/shear.pdf"] == "Revised Industrial Shear for Welding (RFP)"
+    assert due_dates["https://kish.edu/pdfs/window.pdf"] == date(2027, 1, 21)
+
+
+def test_fetch_pdf_notices_uses_row_due_date_when_pdf_date_missing_or_extended():
+    from datetime import date
+
+    class _FakeFetcher:
+        def __init__(self, texts):
+            self._texts = texts
+        def pdf_text(self, url):
+            return self._texts[url]
+
+    row = {"Code": "019/019/53", "UnitName": "Kishwaukee College", "Description": "Community College",
+           "County": "Dekalb", "City": "Malta", "ZIP": "60150", "bids_url": "https://kish.edu/bids/"}
+    today = date(2026, 12, 17)
+    u1 = "https://kish.edu/pdfs/window.pdf"
+    u2 = "https://kish.edu/pdfs/landscape.pdf"
+    fetcher = _FakeFetcher({
+        u1: "ADVERTISEMENT FOR BIDS. Sealed bids will be received until November 24, 2026. " + "scope " * 80,
+        u2: "INVITATION FOR BID. Opening Date: Thursday, January28th at 10:00a.m. " + "scope " * 80,
+    })
+    notices = L.fetch_pdf_notices(
+        row,
+        [(u1, "Campus-Wide Window Replacement (Bid)"), (u2, "3-Year Landscaping Maintenance Contract")],
+        row["bids_url"], fetcher, today, limit=5, skip_ids=set(),
+        pdf_due_dates={u1: date(2027, 1, 21), u2: date(2027, 1, 28)},
+    )
+    assert [n["reject"] for n in notices] == [None, None]
+    assert [n["payload"]["due_date"] for n in notices] == ["21/01/2027", "28/01/2027"]
+    assert notices[0]["payload"]["title"] == "Campus-Wide Window Replacement (Bid)"
