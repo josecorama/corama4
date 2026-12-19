@@ -1098,14 +1098,8 @@ Requirements:
 
 
 def _has_valid_naics(payload: dict) -> bool:
-    """Return True when payload has a valid 4-6 digit NAICS code and non-generic description."""
+    """Return True when payload has a valid 4-6 digit singular NAICS code and non-generic description."""
     naics_code = payload.get('naics_code') or payload.get('NAICS Code') or payload.get('NAICS_Code') or ''
-    if not naics_code and isinstance(payload.get('naics_codes'), list):
-        for item in payload['naics_codes']:
-            cand = str(item).strip()
-            if cand.isdigit() and len(cand) >= 4:
-                naics_code = cand
-                break
     naics_code_str = str(naics_code).strip() if naics_code else ''
     if not (naics_code_str and naics_code_str.isdigit() and len(naics_code_str) >= 4):
         return False
