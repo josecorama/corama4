@@ -1082,7 +1082,7 @@ Requirements:
             'hash_value': hash_value,
             'naics_code': code,
             'naics_description': description,
-            'existing_naics_codes': contract_data.get('existing_naics_codes') or [],
+            'existing_naics_codes': contract.get('existing_naics_codes') or [],
             'success': True
         }
         
