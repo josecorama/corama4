@@ -5178,8 +5178,8 @@ def generate_naics_codes_with_ai(payload, hash_value=None):
     """
     global AI_NAICS_CACHE
     
-    # Check cache first
-    if hash_value and hash_value in AI_NAICS_CACHE:
+    # Check cache first (ignore empty cached failures so model/transient recoveries retry)
+    if hash_value and AI_NAICS_CACHE.get(hash_value):
         return AI_NAICS_CACHE[hash_value]
     
     try:
@@ -5245,10 +5245,6 @@ Requirements:
         
     except Exception as e:
         app.logger.error(f"[AI_NAICS] Error generating NAICS codes: {e}")
-        # Cache empty result to avoid repeated failures
-        if hash_value:
-            AI_NAICS_CACHE[hash_value] = ""
-            save_ai_naics_cache()  # Persist to disk
         return ""
 
 
