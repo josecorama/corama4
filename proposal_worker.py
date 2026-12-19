@@ -1097,6 +1097,23 @@ Requirements:
         }
 
 
+def _has_valid_naics(payload: dict) -> bool:
+    """Return True when payload has a valid 4-6 digit NAICS code and non-generic description."""
+    naics_code = payload.get('naics_code') or payload.get('NAICS Code') or payload.get('NAICS_Code') or ''
+    if not naics_code and isinstance(payload.get('naics_codes'), list):
+        for item in payload['naics_codes']:
+            cand = str(item).strip()
+            if cand.isdigit() and len(cand) >= 4:
+                naics_code = cand
+                break
+    naics_code_str = str(naics_code).strip() if naics_code else ''
+    if not (naics_code_str and naics_code_str.isdigit() and len(naics_code_str) >= 4):
+        return False
+    naics_desc = payload.get('naics_description') or payload.get('NAICS Description') or payload.get('category') or ''
+    naics_desc_str = str(naics_desc).strip().lower() if naics_desc else ''
+    return bool(naics_desc_str and naics_desc_str not in ('other', 'unknown', 'nan', 'none', 'null', '', 'n/a', 'unclassified'))
+
+
 def fetch_contracts_needing_enrichment(qdrant_client, batch_size: int = 50) -> list:
     """
     Fetch contracts from Qdrant that need NAICS enrichment.
@@ -1142,26 +1159,9 @@ def fetch_contracts_needing_enrichment(qdrant_client, batch_size: int = 50) -> l
             for point in points:
                 payload = point.payload or {}
                 
-                # Check if NAICS code is missing - try multiple field name variants
-                naics_code = payload.get('naics_code') or payload.get('NAICS Code') or payload.get('NAICS_Code') or ''
-                naics_desc = payload.get('naics_description') or payload.get('NAICS Description') or payload.get('category') or ''
-                
-                # DEBUG: Log first few payloads to understand field structure
-                if total_scanned <= 3:
-                    payload_keys = list(payload.keys())[:10]  # First 10 keys
-                    logger.info(f"[NAICS_WORKER] Sample payload keys (point {point.id}): {payload_keys}")
-                    logger.info(f"[NAICS_WORKER] Sample naics_code='{naics_code}', naics_desc='{naics_desc[:50] if naics_desc else ''}'")
-                
-                # Skip if already has valid NAICS code (6-digit number)
-                naics_code_str = str(naics_code).strip() if naics_code else ''
-                if naics_code_str and naics_code_str.lower() not in ('nan', 'none', 'null', '', 'n/a'):
-                    # Check if it looks like a valid NAICS code (4-6 digits)
-                    if naics_code_str.isdigit() and len(naics_code_str) >= 4:
-                        # Also check if description is valid (not just "Other" or similar)
-                        naics_desc_str = str(naics_desc).strip().lower() if naics_desc else ''
-                        if naics_desc_str and naics_desc_str not in ('other', 'unknown', 'nan', 'none', 'null', '', 'n/a', 'unclassified'):
-                            skipped_valid_naics += 1
-                            continue
+                if _has_valid_naics(payload):
+                    skipped_valid_naics += 1
+                    continue
                 
                 # Get bid name and organization for prediction
                 bid_name = (payload.get('bid_name') or payload.get('Bid Name') or 
@@ -1228,6 +1228,7 @@ def update_qdrant_with_naics(qdrant_client, results: list) -> tuple:
                 collection_name="government_contracts",
                 payload={
                     'naics_code': naics_code,
+                    'naics_codes': [naics_code],
                     'naics_description': naics_description,
                     'naics_enriched_at': time.time(),
                     'naics_enriched_by': 'background_worker'
@@ -1494,61 +1495,35 @@ def check_and_queue_naics_backlog(db):
             needs_enrichment = False
             contracts_checked = 0
             contracts_needing_enrichment = 0
-            
-            # Sample from multiple random positions in the collection
-            # This ensures we check different parts even if the first N contracts are enriched
-            sample_positions = [0]  # Always check from the beginning
-            if total_contracts > 100:
-                # Add random positions throughout the collection
-                for _ in range(min(5, total_contracts // 1000)):  # Up to 5 random positions
-                    sample_positions.append(random.randint(0, total_contracts - 1))
-            
-            for start_pos in sample_positions:
-                if needs_enrichment:
-                    break  # Already found contracts needing enrichment
-                
-                # Use scroll with offset to check contracts at this position
-                # Note: Qdrant scroll offset is a point ID, not an index
-                # We'll use scroll from the beginning and skip to approximate position
-                result = qdrant_client.scroll(
+            offset = None
+            payload_fields = [
+                'naics_code', 'naics_codes', 'NAICS Code', 'NAICS_Code',
+                'naics_description', 'NAICS Description', 'category',
+            ]
+            while not needs_enrichment:
+                points, next_offset = qdrant_client.scroll(
                     collection_name="government_contracts",
-                    limit=NAICS_BACKLOG_CHECK_SAMPLE_SIZE // len(sample_positions),  # Distribute sample size
-                    offset=None if start_pos == 0 else None,  # Start from beginning (offset by point ID not supported for random access)
-                    with_payload=True,
-                    with_vectors=False
+                    limit=200,
+                    offset=offset,
+                    with_payload=payload_fields,
+                    with_vectors=False,
                 )
-                
-                points, _ = result
-                
+                if not points:
+                    break
                 for point in points:
                     contracts_checked += 1
-                    payload = point.payload or {}
-                    naics_code = payload.get('naics_code') or payload.get('NAICS Code') or payload.get('NAICS_Code') or ''
-                    naics_desc = payload.get('naics_description') or payload.get('NAICS Description') or ''
-                    
-                    # Check if NAICS code is missing or invalid
-                    naics_code_str = str(naics_code).strip().lower() if naics_code else ''
-                    if not naics_code_str or naics_code_str in ('nan', 'none', 'null', '', 'n/a'):
+                    if not _has_valid_naics(point.payload or {}):
                         contracts_needing_enrichment += 1
                         needs_enrichment = True
-                        continue
-                    
-                    # Check if it's a valid NAICS code (4-6 digits)
-                    if not (naics_code_str.isdigit() and len(naics_code_str) >= 4):
-                        contracts_needing_enrichment += 1
-                        needs_enrichment = True
-                        continue
-                    
-                    # Check if description is invalid
-                    naics_desc_str = str(naics_desc).strip().lower() if naics_desc else ''
-                    if naics_desc_str in ('other', 'unknown', 'nan', 'none', 'null', '', 'n/a', 'unclassified'):
-                        contracts_needing_enrichment += 1
-                        needs_enrichment = True
+                        break
+                offset = next_offset
+                if offset is None:
+                    break
             
             logger.info(f"[NAICS_BACKLOG] Checked {contracts_checked} contracts, {contracts_needing_enrichment} need enrichment")
             
             if not needs_enrichment:
-                logger.info("[NAICS_BACKLOG] No contracts need enrichment in sampled set")
+                logger.info("[NAICS_BACKLOG] No contracts need enrichment across collection")
                 return False
                 
         except Exception as e:
