@@ -1082,6 +1082,7 @@ Requirements:
             'hash_value': hash_value,
             'naics_code': code,
             'naics_description': description,
+            'existing_naics_codes': contract_data.get('existing_naics_codes') or [],
             'success': True
         }
         
@@ -1169,11 +1170,20 @@ def fetch_contracts_needing_enrichment(qdrant_client, batch_size: int = 50) -> l
                 hash_input = f"{detail_link}{bid_number}"
                 hash_value = hashlib.sha256(hash_input.encode()).hexdigest()
                 
+                existing_naics_codes = []
+                if isinstance(payload.get('naics_codes'), list):
+                    existing_naics_codes = [
+                        str(item).strip()
+                        for item in payload['naics_codes']
+                        if str(item).strip().isdigit() and len(str(item).strip()) >= 4
+                    ]
+                
                 contracts_to_enrich.append({
                     'point_id': point.id,
                     'hash_value': hash_value,
                     'bid_name': bid_name,
-                    'organization': organization
+                    'organization': organization,
+                    'existing_naics_codes': existing_naics_codes,
                 })
                 
                 if len(contracts_to_enrich) >= batch_size:
@@ -1217,16 +1227,19 @@ def update_qdrant_with_naics(qdrant_client, results: list) -> tuple:
             naics_code = result['naics_code']
             naics_description = result['naics_description']
             
-            # Update the point's payload with NAICS data
+            # Update the point's payload with NAICS data (preserve existing source naics_codes if present)
+            update_payload = {
+                'naics_code': naics_code,
+                'naics_description': naics_description,
+                'naics_enriched_at': time.time(),
+                'naics_enriched_by': 'background_worker'
+            }
+            if not result.get('existing_naics_codes'):
+                update_payload['naics_codes'] = [naics_code]
+            
             qdrant_client.set_payload(
                 collection_name="government_contracts",
-                payload={
-                    'naics_code': naics_code,
-                    'naics_codes': [naics_code],
-                    'naics_description': naics_description,
-                    'naics_enriched_at': time.time(),
-                    'naics_enriched_by': 'background_worker'
-                },
+                payload=update_payload,
                 points=[point_id]
             )
             
