@@ -88,7 +88,10 @@ if not raw_secret:
     raw_secret = secrets.token_hex(16)
 app.config['SECRET_KEY'] = raw_secret
 app.config['UPLOAD_FOLDER'] = os.path.join(base_dir, 'uploads')
-MAX_CONTENT_LENGTH_MB = int(os.getenv('MAX_CONTENT_LENGTH_MB', '50'))
+try:
+    MAX_CONTENT_LENGTH_MB = max(1, int((os.getenv('MAX_CONTENT_LENGTH_MB') or '50').strip()))
+except (TypeError, ValueError):
+    MAX_CONTENT_LENGTH_MB = 50
 app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH_MB * 1024 * 1024
 app.config['WTF_CSRF_ENABLED'] = True
 app.config['SESSION_COOKIE_SECURE'] = os.getenv('ENV') == 'production'
