@@ -1503,16 +1503,12 @@ def check_and_queue_naics_backlog(db):
             contracts_checked = 0
             contracts_needing_enrichment = 0
             offset = None
-            payload_fields = [
-                'naics_code', 'naics_codes', 'NAICS Code', 'NAICS_Code',
-                'naics_description', 'NAICS Description', 'category',
-            ]
             while not needs_enrichment:
                 points, next_offset = qdrant_client.scroll(
                     collection_name="government_contracts",
-                    limit=200,
+                    limit=100,
                     offset=offset,
-                    with_payload=payload_fields,
+                    with_payload=True,
                     with_vectors=False,
                 )
                 if not points:
