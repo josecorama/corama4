@@ -15,7 +15,7 @@ import uuid
 import logging
 import hashlib
 from datetime import datetime, date
-from typing import List, Dict, Any, Optional, Tuple
+from typing import Callable, List, Dict, Any, Optional, Tuple
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import PointStruct, Filter, FieldCondition, MatchValue
@@ -58,6 +58,22 @@ def _deterministic_uuid(notice_id: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"sam.gov:{notice_id}"))
 
 
+def deterministic_bidbuy_uuid(doc_id: str) -> str:
+    """Generate the stable point ID used for BidBuy records."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"bidbuy.illinois.gov:{doc_id}"))
+
+
+def _point_id(payload: Dict[str, Any]) -> str:
+    """Stable point id: SAM notice id, or ``point_key`` for non-SAM sources."""
+    if payload.get("sam_notice_id"):
+        return _deterministic_uuid(payload["sam_notice_id"])
+    if payload.get("bidbuy_doc_id"):
+        return deterministic_bidbuy_uuid(payload["bidbuy_doc_id"])
+    if payload.get("point_key"):
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, payload["point_key"]))
+    return str(uuid.uuid4())
+
+
 def _existing_notice_ids(client: QdrantClient, notice_ids: List[str]) -> set:
     """Batch-check which SAM notice_ids already exist in Qdrant."""
     existing = set()
@@ -79,6 +95,119 @@ def _existing_notice_ids(client: QdrantClient, notice_ids: List[str]) -> set:
         except Exception as e:
             log.warning("[SAM Sync] Batch existence check failed: %s", e)
     return existing
+
+
+# ---------------------------------------------------------------------------
+# Solicitation-version dedup
+# ---------------------------------------------------------------------------
+# SAM.gov issues a new noticeId for every amendment / notice-type change
+# (Presolicitation -> Solicitation, "AMEND 0001", ...) while the solicitation
+# number stays the same. Only the latest version of each solicitation is kept.
+
+_DEDUP_FIELDS = ["contract_number", "source", "source_unit_code", "posted_date", "due_date", "sam_notice_id"]
+
+
+def _parse_payload_date(raw: Any) -> date:
+    if not raw:
+        return date.min
+    raw_str = str(raw).split("T")[0]
+    for fmt in ("%d/%m/%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(raw_str, fmt).date()
+        except ValueError:
+            continue
+    return date.min
+
+
+def _solicitation_key(payload: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+    number = re.sub(r"\s+", "", str(payload.get("contract_number") or "")).upper()
+    if not number:
+        return None
+    # Local units reuse numbers like "2026-01", so scope them by unit.
+    scope = str(payload.get("source") or "")
+    if payload.get("source_unit_code"):
+        scope = f"{scope}:{payload['source_unit_code']}"
+    return (scope, number)
+
+
+def _version_rank(payload: Dict[str, Any]) -> Tuple[date, date, str]:
+    return (
+        _parse_payload_date(payload.get("posted_date")),
+        _parse_payload_date(payload.get("due_date")),
+        str(payload.get("sam_notice_id") or ""),
+    )
+
+
+def collapse_solicitation_versions(payloads: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Keep only the latest notice per solicitation number (order preserved)."""
+    latest: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for p in payloads:
+        key = _solicitation_key(p)
+        if key and (key not in latest or _version_rank(p) > _version_rank(latest[key])):
+            latest[key] = p
+    keep = {id(p) for p in latest.values()}
+    return [p for p in payloads if _solicitation_key(p) is None or id(p) in keep]
+
+
+def superseded_point_ids(points: List[Tuple[Any, Dict[str, Any]]]) -> List[Any]:
+    """Given (point_id, payload) pairs, return ids of non-latest solicitation versions."""
+    groups: Dict[Tuple[str, str], List[Tuple[Any, Dict[str, Any]]]] = {}
+    for pid, payload in points:
+        key = _solicitation_key(payload)
+        if key:
+            groups.setdefault(key, []).append((pid, payload))
+    stale: List[Any] = []
+    for versions in groups.values():
+        if len(versions) > 1:
+            versions.sort(key=lambda v: _version_rank(v[1]), reverse=True)
+            stale.extend(pid for pid, _ in versions[1:])
+    return stale
+
+
+def remove_duplicate_solicitations(
+    client: Optional[QdrantClient] = None, dry_run: bool = False,
+) -> Dict[str, Any]:
+    """Delete older versions of the same solicitation from both collections."""
+    stats = {"checked": 0, "stale": 0, "removed": 0, "errors": 0}
+    client = client or _get_qdrant_client()
+    if not client:
+        return stats
+
+    points: List[Tuple[Any, Dict[str, Any]]] = []
+    offset = None
+    while True:
+        batch, offset = client.scroll(
+            collection_name=COLLECTION_NAME,
+            limit=500,
+            offset=offset,
+            with_payload=_DEDUP_FIELDS,
+            with_vectors=False,
+        )
+        points.extend((p.id, p.payload or {}) for p in batch)
+        if offset is None or not batch:
+            break
+    stats["checked"] = len(points)
+
+    stale = superseded_point_ids(points)
+    stats["stale"] = len(stale)
+    if dry_run or not stale:
+        log.info("[SAM Sync] Duplicate-solicitation cleanup: checked=%d stale=%d dry_run=%s",
+                 stats["checked"], len(stale), dry_run)
+        return stats
+
+    for i in range(0, len(stale), 100):
+        chunk = stale[i : i + 100]
+        try:
+            client.delete(collection_name=COLLECTION_NAME, points_selector=chunk)
+            stats["removed"] += len(chunk)
+        except Exception as e:
+            log.error("[SAM Sync] Delete duplicate batch error: %s", e)
+            stats["errors"] += len(chunk)
+    _remove_from_dashboard(client, stale)
+
+    log.info("[SAM Sync] Duplicate-solicitation cleanup: checked=%d removed=%d errors=%d",
+             stats["checked"], stats["removed"], stats["errors"])
+    return stats
 
 
 def _generate_dummy_vector(payload: Dict[str, Any], dim: int = 1536) -> List[float]:
@@ -179,6 +308,7 @@ def _summarize_contract(payload: Dict[str, Any]) -> Dict[str, Any]:
     else:
         naics_str = str(naics)
     return {
+        "source": payload.get("source") or "SAM.gov",
         "title": payload.get("title") or "Untitled",
         "agency": payload.get("agency") or "Unknown agency",
         "category": payload.get("category") or "Uncategorized",
@@ -332,6 +462,10 @@ def fetch_new_payloads(
         log.info("[SAM Sync] No opportunities fetched from SAM.gov")
         return [], 0, 0
 
+    payloads = collapse_solicitation_versions(payloads)
+    if len(payloads) < fetched:
+        log.info("[SAM Sync] Collapsed %d older solicitation versions", fetched - len(payloads))
+
     client = _get_qdrant_client()
     if not client:
         return [], fetched, 0
@@ -359,7 +493,10 @@ def fetch_new_payloads(
     return [_enrich_category(p) for p in new_payloads], fetched, skipped
 
 
-def ingest_payloads(payloads: List[Dict[str, Any]]) -> Dict[str, Any]:
+def ingest_payloads(
+    payloads: List[Dict[str, Any]],
+    point_id_func: Optional[Callable[[Dict[str, Any]], str]] = None,
+) -> Dict[str, Any]:
     """Embed and upsert already-fetched contract payloads into Qdrant.
 
     Used both by the direct sync and by the approval flow (after the admin
@@ -368,6 +505,7 @@ def ingest_payloads(payloads: List[Dict[str, Any]]) -> Dict[str, Any]:
     stats: Dict[str, Any] = {
         "new": 0, "errors": 0, "dashboard_written": 0, "dashboard_errors": 0,
         "used_placeholder_vectors": False, "added_contracts": [],
+        "removed_superseded": 0,
     }
     if not payloads:
         return stats
@@ -388,10 +526,7 @@ def ingest_payloads(payloads: List[Dict[str, Any]]) -> Dict[str, Any]:
     except Exception:
         dim = 1536
 
-    point_ids = [
-        _deterministic_uuid(p.get("sam_notice_id")) if p.get("sam_notice_id") else str(uuid.uuid4())
-        for p in payloads
-    ]
+    point_ids = [(point_id_func or _point_id)(p) for p in payloads]
 
     # Generate REAL embeddings; fall back to placeholder only if unavailable.
     vectors = _embed_payload_texts(payloads)
@@ -428,6 +563,8 @@ def ingest_payloads(payloads: List[Dict[str, Any]]) -> Dict[str, Any]:
         dw_ok, dw_err = _dual_write_dashboard(client, upserted_points)
         stats["dashboard_written"] = dw_ok
         stats["dashboard_errors"] = dw_err
+        # A new amendment supersedes the versions already stored.
+        stats["removed_superseded"] = remove_duplicate_solicitations(client).get("removed", 0)
 
     return stats
 

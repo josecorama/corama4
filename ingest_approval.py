@@ -69,7 +69,8 @@ def _ref(token: Optional[str] = None):
     return admin_db.reference(path)
 
 
-def create_pending_batch(payloads: List[Dict[str, Any]], source: str = "SAM.gov") -> Optional[str]:
+def create_pending_batch(payloads: List[Dict[str, Any]], source: str = "SAM.gov",
+                         extra: Optional[Dict[str, Any]] = None) -> Optional[str]:
     """Store a pending batch of contract payloads. Returns a single-use token."""
     if not payloads:
         return None
@@ -86,6 +87,8 @@ def create_pending_batch(payloads: List[Dict[str, Any]], source: str = "SAM.gov"
         "count": len(payloads),
         "contracts": payloads,
     }
+    if extra:
+        record.update(extra)
     try:
         _ref(token).set(record)
         log.info("[Ingest Approval] Stored pending batch %s (%d contracts)", token, len(payloads))

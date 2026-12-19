@@ -3,6 +3,8 @@
 # 1. Web Service - Flask app serving the frontend and API
 # 2. Background Worker - Proposal generation worker that processes queued jobs
 #    and runs the daily SAM.gov contract ingestion (06:00 UTC)
+# 3. Ingest Worker (Docker: Tesseract + Chromium) - daily Illinois ingest (BidBuy, local sites,
+#    City of Chicago) in propose mode, plus Public Notice Illinois leads (07:00 UTC)
 
 services:
   # Web Service - Flask Application
@@ -148,4 +150,52 @@ services:
       - key: DAILY_INGEST_HOUR_UTC
         value: "6"
       - key: DAILY_INGEST_ENABLED
+        value: "true"
+      # SAM only here; Illinois sources run on corama-ingest-worker
+      - key: INGEST_SOURCES
+        value: "sam"
+      - key: IL_LOCAL_INGEST_ENABLED
+        value: "false"
+
+  # Ingest Worker - Illinois sources (Docker image with Tesseract OCR and Chromium)
+  - type: worker
+    name: corama-ingest-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile.ingest
+    dockerContext: .
+    envVars:
+      - key: ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: STORAGE_BUCKET
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: EMAIL_GOOGLE_USER
+        sync: false
+      - key: EMAIL_GOOGLE_PASS
+        sync: false
+      - key: INGEST_DIGEST_EMAIL
+        sync: false
+      - key: APP_BASE_URL
+        value: "https://corama.ai"
+      # Registry of Illinois sources, uploaded as a Render Secret File (kept out of the repo)
+      - key: IL_LOCAL_SOURCES_CSV
+        value: /etc/secrets/il_local_sources.csv
+      - key: INGEST_WORKER_HOUR_UTC
+        value: "7"
+      - key: BIDBUY_INGEST_ENABLED
+        value: "true"
+      - key: IL_LOCAL_INGEST_ENABLED
+        value: "true"
+      - key: IL_LOCAL_OCR
+        value: "true"
+      - key: PNI_LEADS_ENABLED
         value: "true"

@@ -1,0 +1,1690 @@
+
+
+
+
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+	<!-- Google tag (gtag.js) -->
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-B4568LJ5EX"></script>
+	<script>
+	  window.dataLayer = window.dataLayer || [];
+	  function gtag(){dataLayer.push(arguments);}
+	  gtag('js', new Date());
+	  gtag('config', 'G-B4568LJ5EX');
+	</script>
+	
+	
+    <!-- CSS -->
+	<link href="https://webapps1.cityofchicago.org/cdn/Bootstrap-4.0.0-beta.2/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://webapps1.cityofchicago.org/cdn/jQuery-UI-1.12.1/jquery-ui.min.css" rel="stylesheet">
+    <link href="https://webapps1.cityofchicago.org/cdn/DataTables-1.10.16/css/dataTables.jqueryui.min.css" rel="stylesheet">
+    <link href="https://webapps1.cityofchicago.org/cdn/RowGroup-1.0.2/css/rowGroup.jqueryui.min.css" rel="stylesheet">
+    <link href="https://webapps1.cityofchicago.org/cdn/Buttons-1.5.1/css/buttons.dataTables.min.css" rel="stylesheet" type="text/css">
+ 	<link href="https://webapps1.cityofchicago.org/cdn/JSZip-2.5.0/dt-1.10.16/b-1.5.1/b-html5-1.5.1/datatables.min.css"/>
+	<link href="https://webapps1.cityofchicago.org/cdn/Responsive-2.2.1/css/responsive.jqueryui.min.css" rel="stylesheet">
+    <link href="https://webapps1.cityofchicago.org/cdn/Bootstrap-ComboBox-1.1.8/bootstrap-combobox.css" rel="stylesheet">
+    <link href="https://webapps1.cityofchicago.org/cdn/TypeAhead-0.11.1/typeahead.css" rel="stylesheet">
+    <link href="https://webapps1.cityofchicago.org/cdn/City-1.0/city.css" rel="stylesheet">
+    <link href="https://webapps1.cityofchicago.org/cdn/MegaNavbar-2.2.0/skins/city.css" rel="stylesheet">
+	<link href="https://webapps1.cityofchicago.org/cdn/Bootstrap-4.0.0-beta.2/css/bootstrap-navbar.css" rel="stylesheet">
+	<link href="https://webapps1.cityofchicago.org/cdn/Bootstrap-4.0.0-beta.2/css/bootstrap-datetimepicker.min.css" rel="stylesheet">
+	<link href="https://webapps1.cityofchicago.org/cdn/FontAwesome-5.0.6/css/fontawesome-all.min.css" rel="stylesheet">
+    <link href="/vcsearch/resources/City-1.0/application.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css?family=Open+Sans" rel="stylesheet" type="text/css">
+	
+	<!-- JavaScript -->
+	<script src="https://webapps1.cityofchicago.org/cdn/jQuery-3.2.1/jquery-3.2.1.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/jQuery-UI-1.12.1/jquery-ui.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/Moment-2.18.1/moment.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/DataTables-1.10.16/js/jquery.dataTables.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/DataTables-1.10.16/js/dataTables.jqueryui.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/RowGroup-1.0.2/js/dataTables.rowGroup.min.js"></script>
+    <script src="https://webapps1.cityofchicago.org/cdn/Buttons-1.5.1/js/dataTables.buttons.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/Buttons-1.5.1/js/buttons.html5.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/Buttons-1.5.1/js/buttons.print.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/pdfmake-0.1.32/pdfmake.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/pdfmake-0.1.32/vfs_fonts.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/Responsive-2.2.1/js/dataTables.responsive.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/Responsive-2.2.1/js/responsive.jqueryui.min.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/Bootstrap-ComboBox-1.1.8/bootstrap-combobox.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/TypeAhead-0.11.1/typeahead.bundle.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/TypeAhead-0.11.1/typeahead.jquery.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/Bootstrap-4.0.0-beta.2/js/bootstrap-navbar.js"></script>
+	<script src="https://webapps1.cityofchicago.org/cdn/Bootstrap-4.0.0-beta.2/js/bootstrap-datetimepicker.min.js"></script>
+
+	
+	
+
+
+                                <script>!function(e){var n="https://s.go-mpulse.net/boomerang/";if("False"=="True")e.BOOMR_config=e.BOOMR_config||{},e.BOOMR_config.PageParams=e.BOOMR_config.PageParams||{},e.BOOMR_config.PageParams.pci=!0,n="https://s2.go-mpulse.net/boomerang/";if(window.BOOMR_API_key="MHKPK-9VKWZ-XUEV4-N7H6D-2A5HM",function(){function e(){if(!i){var e=document.createElement("script");e.id="boomr-scr-as",e.src=window.BOOMR.url,e.async=!0,o.parentNode.appendChild(e),i=!0}}function t(e){i=!0;var n,t,a,r,d=document,O=window;if(window.BOOMR.snippetMethod=e?"if":"i",t=function(e,n){var t=d.createElement("script");t.id=n||"boomr-if-as",t.src=window.BOOMR.url,BOOMR_lstart=(new Date).getTime(),e=e||d.body,e.appendChild(t)},!window.addEventListener&&window.attachEvent&&navigator.userAgent.match(/MSIE [67]\./))return window.BOOMR.snippetMethod="s",void t(o.parentNode,"boomr-async");a=document.createElement("IFRAME"),a.src="about:blank",a.title="",a.role="presentation",a.loading="eager",r=(a.frameElement||a).style,r.width=0,r.height=0,r.border=0,r.display="none",o.parentNode.appendChild(a);try{O=a.contentWindow,d=O.document.open()}catch(_){n=document.domain,a.src="javascript:var d=document.open();d.domain='"+n+"';void(0);",O=a.contentWindow,d=O.document.open()}if(n)d._boomrl=function(){this.domain=n,t()},d.write("<bo"+"dy onload='document._boomrl();'>");else if(O._boomrl=function(){t()},O.addEventListener)O.addEventListener("load",O._boomrl,!1);else if(O.attachEvent)O.attachEvent("onload",O._boomrl);d.close()}function a(e){window.BOOMR_onload=e&&e.timeStamp||(new Date).getTime()}if(!window.BOOMR||!window.BOOMR.version&&!window.BOOMR.snippetExecuted){window.BOOMR=window.BOOMR||{},window.BOOMR.snippetStart=(new Date).getTime(),window.BOOMR.snippetExecuted=!0,window.BOOMR.snippetVersion=12,window.BOOMR.url=n+"MHKPK-9VKWZ-XUEV4-N7H6D-2A5HM";var o=document.currentScript||document.getElementsByTagName("script")[0],i=!1,r=document.createElement("link");if(r.relList&&"function"==typeof r.relList.supports&&r.relList.supports("preload")&&"as"in r)window.BOOMR.snippetMethod="p",r.href=window.BOOMR.url,r.rel="preload",r.as="script",r.addEventListener("load",e),r.addEventListener("error",function(){t(!0)}),setTimeout(function(){if(!i)t(!0)},3e3),BOOMR_lstart=(new Date).getTime(),o.parentNode.appendChild(r);else t(!1);if(window.addEventListener)window.addEventListener("load",a,!1);else if(window.attachEvent)window.attachEvent("onload",a)}}(),"".length>0)if(e&&"performance"in e&&e.performance&&"function"==typeof e.performance.setResourceTimingBufferSize)e.performance.setResourceTimingBufferSize();!function(){if(BOOMR=e.BOOMR||{},BOOMR.plugins=BOOMR.plugins||{},!BOOMR.plugins.AK){var n=""=="true"?1:0,t="",a="rtueabixfsxu42ypt4oa-f-8fee34d6d-clientnsv4-s.akamaihd.net",o="false"=="true"?2:1,i={"ak.v":"41","ak.cp":"1986969","ak.ai":parseInt("1332025",10),"ak.ol":"0","ak.cr":7,"ak.ipv":4,"ak.proto":"h2","ak.rid":"fa761f9a","ak.r":50297,"ak.a2":n,"ak.m":"dscb","ak.n":"ff","ak.cport":31257,"ak.gh":"23.44.98.78","ak.quicv":"","ak.tlsv":"tls1.3","ak.0rtt":"","ak.0rtt.ed":"","ak.csrc":"-","ak.acc":"","ak.t":"1796185884","ak.ak":"hOBiQwZUYzCg5VSAfCLimQ==zDCwnHmNQZJQUK06Lhe1ZC60uTCF0joxpO0rb5bxEVuZG245hpN2vo++cRnIbF+B7l9lbDh6SPHmHgWrDZ16Tw7Rt+Lul5wNOzfrEXD5Cs1RLiwnq/03T7+Ke1bLGrzapssW4A+LbRF6M2gC1gEkuzOxXW7lsjyCiiI18DLkq/9PCRsXN1gLBbxtGe6rJajgkuqikJASubzT7DnQhsY4Qe0pAo/KqVe618NsFxe37PaOwHSIrR8BzUQvDfPdwmve3yYDa6F1RQHj7Ajenaa0ghaH5e6SDxdjViOldGqBNLNHOIZSpS5qaU0pnllPFEFovDZjf5JHw/szcGQMqgnEYwZ6P0I/GPf78g+3EWDCkYMqgs94rBDx7TF1qjHiAsI5Ip17SUuPWB3AwH+4MrASyEUiF3CHvOWogTP9crhvoCM=","ak.pv":"2","ak.dpoabenc":"","ak.tf":o};if(""!==t)i["ak.ruds"]=t;var r={i:!1,av:function(n){var t="http.initiator";if(n&&(!n[t]||"spa_hard"===n[t]))i["ak.feo"]=void 0!==e.aFeoApplied?1:0,BOOMR.addVar(i)},rv:function(){var e=["ak.cport","ak.cr","ak.csrc","ak.gh","ak.ipv","ak.m","ak.n","ak.ol","ak.proto","ak.quicv","ak.tlsv","ak.0rtt","ak.0rtt.ed","ak.r","ak.acc","ak.t","ak.tf"];BOOMR.removeVar(e)}};BOOMR.plugins.AK={akVars:i,akDNSPreFetchDomain:a,init:function(){if(!r.i){var e=BOOMR.subscribe;e("before_beacon",r.av,null,null),e("onbeacon",r.rv,null,null),r.i=!0}return this},is_complete:function(){return!0}}}}()}(window);</script></head>
+
+<body>
+
+<div  class="page-wrapper">
+	
+		
+	<!--Start Navigation-->
+	
+	<!--End Navigation-->
+	
+	
+	<!-- Body of the Site -->
+	
+	
+	
+		<div>
+			
+
+
+
+
+
+<form id="solicitations" class="city-search-form" action="solicitations" method="post">
+	<input type="hidden" name="_csrf" value="ee30e1ce-f5ec-4b7f-8368-29865b4df8b1">
+	<input type="hidden" id="moreOptions" name="moreOptions" value="false">
+
+	<!-- SEARCH FORM ATTRIBUTES SETUP -->  
+	<script>
+	var initiallydisplayedfields = "#specificationNumber, #rfqNumber,#agency";
+	var requiredatleastonefields = initiallydisplayedfields + ", #type, #projectDescription, #fromDate"; 
+	var requiredatleastonefieldsOnChange = "#type, #fromDate,#agency"; 
+	</script>
+	
+	<!-- SEARCH FORM DEFAULT ATTRIBUTES --> 
+	
+	<div class="form-inline city-row-form-firstline">
+		
+
+
+
+<div class="">
+<label class="control-label input-label " for="specificationNumber">Specification #</label>
+<input id="specificationNumber" name="specificationNumber" class="form-control  input-sm" type="text" value="" size="20" maxlength="20"/>
+
+
+</div>
+		
+
+
+
+<div class="">
+<label class="control-label input-label " for="rfqNumber">RFQ #</label>
+<input id="rfqNumber" name="rfqNumber" class="form-control  input-sm" type="text" value="" size="20" maxlength="20"/>
+
+
+</div>
+		
+
+
+
+
+<div class="">
+<label class="control-label input-label " for="agency">Agency</label>
+
+<select id="agency" name="agency" class="form-control  input-sm dropdown combobox">
+	
+		<option id="agency" class="dropdown-item" value="-1">ALL</option>
+	
+		<option id="agency" class="dropdown-item" value="city">CITY</option>
+	
+		<option id="agency" class="dropdown-item" value="cta">CTA</option>
+	
+</select>
+
+</div>
+
+	</div>
+
+	<!-- SEARCH FORM MORE OPTION -->  
+	<div id="more-options-link" class="form-row city-row-form">
+		<a href="javascript:void(0);" class="editlink" onclick="toggleMoreOptions()"><span class="fa more-options-link"></span>&nbsp;more options</a>
+	</div>
+	<div id="more-options">
+		<div class="form-inline city-row-form-firstline">
+			
+
+
+
+
+<div class="">
+<label class="control-label input-label " for="type">Procurement Type</label>
+
+<select id="type" name="type" class="form-control  input-md dropdown combobox">
+	
+		<option id="type" class="dropdown-item" value="" selected="selected">View All</option>
+	
+		<option id="type" class="dropdown-item" value="BID">BID</option>
+	
+		<option id="type" class="dropdown-item" value="MASTER AGREEMENT">MASTER AGREEMENT</option>
+	
+		<option id="type" class="dropdown-item" value="RFI">RFI</option>
+	
+		<option id="type" class="dropdown-item" value="RFP">RFP</option>
+	
+		<option id="type" class="dropdown-item" value="SALVAGE">SALVAGE</option>
+	
+		<option id="type" class="dropdown-item" value="TASK ORDER">TASK ORDER</option>
+	
+</select>
+
+</div>
+
+			
+
+
+
+<div class="">
+<label class="control-label input-label " for="projectDescription">Contract Name</label>
+<input id="projectDescription" name="projectDescription" class="form-control  input-lg" type="text" value="" size="60" maxlength="60"/>
+
+
+</div>
+			
+
+
+
+<div class="form-inline">
+	<!-- From -->
+	<div class="">
+		<label class="control-label input-label " for="fromDate">Response Due Date</label>
+		<div class="input-group date" id="fromDatePicker">
+			<input id="fromDate" name="fromDate" class="form-control form-control-icon input-xxs" type="text" value=""/>
+			<span class="input-group-addon"><i class="fas fa-calendar-alt"></i></span>
+		</div>
+		<script>
+			$(function () { $('#fromDatePicker').datetimepicker({format:'MM/DD/YYYY'}).on('dp.change', function (e) {
+					$('#submit').attr('disabled', isFormUnfilled());
+				});
+			});
+		</script>
+		
+	</div>
+	<!-- Separator -->
+	<div class="">
+		<label class="control-label input-label ">&nbsp;</label>
+		<p class="label-connector">&nbsp;to&nbsp;</p>
+	</div>
+	<!-- To -->
+	<div class="form-inline-search-range ">
+		<label class="d-xs-none-daterange control-label input-label ">&nbsp;</label>
+		<div class="d-xs-daterange input-group date" id="toDatePicker">
+			<input id="toDate" name="toDate" class="form-control form-control-icon input-xxs" type="text" value=""/>
+			<span class="input-group-addon"><i class="fas fa-calendar-alt"></i></span>
+		</div>	
+		<script>$(function () { $('#toDatePicker').datetimepicker({format:'MM/DD/YYYY'});});</script>
+		
+	</div>
+</div>
+		</div>
+	</div>
+	
+	<!-- SEARCH ACTIONS -->  
+	
+
+<div id="search-actions" class="form-row city-row-form">
+	<div class="col-xs-12 col-sm-8 col-md-4 col-lg-3">
+		<button disabled id="submit" type="submit" name="search"  class="btn btn-primary">Search</button>
+	</div>
+</div>
+
+	
+	<!-- SEARCH RESULTS -->  
+	
+
+
+
+
+
+
+	<script>
+		var _noscroll = true;
+	</script>
+
+
+
+
+	
+    
+
+
+	
+		<div class="row city-row">
+			<div class="table-responsive dataTables_scrollBody">
+				
+
+
+
+
+
+	<div class="row city-row city-row-form" style="margin-left:0px;">
+		<H3>Active Solicitations</H3>
+	</div>
+
+
+<table id="resultstable" class="table-bordered table-striped display" style="width: 100%;">	
+	<thead style="background-color: white">  
+		<tr>  
+			<th data-priority="1" align="center">Agency</th>
+			<th data-priority="2">Procurement Type</th>
+			<th data-priority="3">Specification #</th>
+			<th width="40%" data-priority="4">Contract Name</th>
+			<th data-priority="5">Status</th>
+			<th data-priority="6">Category</th>
+			<th data-priority="7">Response Due Date</th>			
+			<th data-priority="30"></th>
+			
+		</tr>  
+	</thead>
+	<tbody>
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFP</td>
+			<td>166666</td>			
+			<td>166666: GRANTS MANAGEMENT AND STRATEGY SERVICES</td>
+			<td>ACTIVE</td>
+			<td>Request for Proposal</td>	
+			<td data-order='20270201'>02/01/2027</td>
+			<td><a href='./city/solicitationdetails/-79368eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1338907</td>			
+			<td>1338907: Term Agreement for Block Level Lead Service Line Replacement: Dist 7</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20270129'>01/29/2027</td>
+			<td><a href='./city/solicitationdetails/-78426eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1338908</td>			
+			<td>1338908: Term Agreement for Block Level Lead Service Line Replacement: Dist 8</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20270129'>01/29/2027</td>
+			<td><a href='./city/solicitationdetails/-78427eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1338905</td>			
+			<td>1338905: Term Agreement for Block Level Lead Service Line Replacement: Dist 5</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20270122'>01/22/2027</td>
+			<td><a href='./city/solicitationdetails/-78424eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1330457</td>			
+			<td>1330457: Compressed Natural Gas (CNG)</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20270122'>01/22/2027</td>
+			<td><a href='./city/solicitationdetails/-60148eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1338906</td>			
+			<td>1338906: Term Agreement for Block Level Lead Service Line Replacement: Dist 6</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20270122'>01/22/2027</td>
+			<td><a href='./city/solicitationdetails/-78425eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1334052</td>			
+			<td>1334052: Jardine Water Purification Plant - Surface Infrastructure Rehab</td>
+			<td>ACTIVE</td>
+			<td>Small Order</td>	
+			<td data-order='20270122'>01/22/2027</td>
+			<td><a href='./city/solicitationdetails/-79350eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1334052</td>			
+			<td>Jardine Water Purification Plant – Surface Infrastructure Rehabilitation and Protection of Underlying Water Treatment Facilities</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20270122'>01/22/2027</td>
+			<td><a href='./city/solicitationdetails/6998non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1330457</td>			
+			<td>Compressed Natural Gas (CNG)</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20270122'>01/22/2027</td>
+			<td><a href='./city/solicitationdetails/7007non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1338904</td>			
+			<td>1338904: Term Agreement for Block Level Lead Service Line Replacement: Dist 4</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20270115'>01/15/2027</td>
+			<td><a href='./city/solicitationdetails/-78422eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1338903</td>			
+			<td>1338903: Term Agreement for Block Level Lead Service Line Replacement: Dist 3</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20270115'>01/15/2027</td>
+			<td><a href='./city/solicitationdetails/-78421eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1291557A</td>			
+			<td>1291557A: FLAG RE-ROPING AND REPAIR SERVICES - TARGET MARKET</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20270114'>01/14/2027</td>
+			<td><a href='./city/solicitationdetails/-58163eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1291557A</td>			
+			<td>Flag Re-Roping and Repair Services - Target Market</td>
+			<td>ACTIVE</td>
+			<td>Work Services</td>	
+			<td data-order='20270114'>01/14/2027</td>
+			<td><a href='./city/solicitationdetails/7008non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFP</td>
+			<td>712589</td>			
+			<td>712589: Third Party Liability Claims Administrator Services</td>
+			<td>ACTIVE</td>
+			<td>Request for Proposal</td>	
+			<td data-order='20270108'>01/08/2027</td>
+			<td><a href='./city/solicitationdetails/-79366eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1338902</td>			
+			<td>1338902: Term Agreement for Block Level Lead Service Line Replacement: Dist 2</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20270108'>01/08/2027</td>
+			<td><a href='./city/solicitationdetails/-78420eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1338901</td>			
+			<td>1338901: Term Agreement for Block Level Lead Service Line Replacement Dist 1</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20270108'>01/08/2027</td>
+			<td><a href='./city/solicitationdetails/-78419eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1300457A</td>			
+			<td>1300457A: Airside and Landside Concrete and Maintenance for O'Hare and Midway.</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20270104'>01/04/2027</td>
+			<td><a href='./city/solicitationdetails/-79373eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1301432</td>			
+			<td>1301432: Repair, Replacement and Fabrication of Signage Systems.</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20270104'>01/04/2027</td>
+			<td><a href='./city/solicitationdetails/-79375eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1301191</td>			
+			<td>1301191: Waste Disposal, Recycling Services, and Rental of Related Equipment</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20261222'>12/22/2026</td>
+			<td><a href='./city/solicitationdetails/-14575eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>C26FT103418697 Invitation for Bids (IFB) Non-Negotiable: Furnish and Deliver Seven (7) Deisel powered, Riding Type, Floor Sweeper/Scrubbers</td>
+			<td>OPEN</td>
+			<td>Rolling Stock</td>	
+			<td data-order='20261221'>12/21/2026</td>
+			<td><a href='./cta/solicitationdetails/C26FT103418697'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1202668B</td>			
+			<td>1202668B - ESWPP Low Lift Pump Bldg, Chemical Bldg, and Garage Roof Replacement</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20261218'>12/18/2026</td>
+			<td><a href='./city/solicitationdetails/-78343eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1291989</td>			
+			<td>1291989: Target Market Comprehensive Landscaping Services</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20261218'>12/18/2026</td>
+			<td><a href='./city/solicitationdetails/-79372eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>712589</td>			
+			<td>Third Party Liability Claims Administrator Services</td>
+			<td>ACTIVE</td>
+			<td>Professional Services</td>	
+			<td data-order='20261218'>12/18/2026</td>
+			<td><a href='./city/solicitationdetails/7001non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1202668B</td>			
+			<td>Eugene Sawyer Water Purification Plant (ESWPP) Low Lift Pump Building, Chemical Building, and Garage Roof Replacement</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20261218'>12/18/2026</td>
+			<td><a href='./city/solicitationdetails/6988non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1287904A</td>			
+			<td>1287904A: Mattresses, Bedding and Miscellaneous Accessories Target Market</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20261217'>12/17/2026</td>
+			<td><a href='./city/solicitationdetails/-79336eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1287904A</td>			
+			<td>Mattresses and Miscellaneous Accessories TARGET MARKET</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20261217'>12/17/2026</td>
+			<td><a href='./city/solicitationdetails/7006non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1293839</td>			
+			<td>1293839: Purchase of Ammunition & Simunition (Groups A through F)</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20261216'>12/16/2026</td>
+			<td><a href='./city/solicitationdetails/-78435eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1347471</td>			
+			<td>1347471: IEPA SRF Census Tract 14 - Block Level Lead Service Line Replacements</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20261216'>12/16/2026</td>
+			<td><a href='./city/solicitationdetails/-79344eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1347471</td>			
+			<td>IEPA SRF Census Tract 14 - Block Level Lead Service Line Replacements (LSLR) Projects</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20261216'>12/16/2026</td>
+			<td><a href='./city/solicitationdetails/6996non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1293839</td>			
+			<td>Purchase of Ammunition and Simunitions (Groups A through F)</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20261216'>12/16/2026</td>
+			<td><a href='./city/solicitationdetails/6929non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>C26HS103296790 IFB (Non-Negotiable) Procure Network Equipment, Migration and Implementation Services, and 60 Months of Maintenance Support Services.</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20261215'>12/15/2026</td>
+			<td><a href='./cta/solicitationdetails/C26HS103296790'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>RFP</td>
+			<td></td>			
+			<td>B26OP01976 - Request for Proposals (RFP) Web-based Docket Management System for a period of up to three years with two one-year options</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20261214'>12/14/2026</td>
+			<td><a href='./cta/solicitationdetails/B26OP01976'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>RFP</td>
+			<td></td>			
+			<td>B26FC04926-Request for Proposals Event Planning Services for Five Years</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20261214'>12/14/2026</td>
+			<td><a href='./cta/solicitationdetails/B26FC04926'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>RFP</td>
+			<td></td>			
+			<td>B26OP04192 - Request for Proposals (RFP) – Hosting and Maintenance of a Web- Based Risk Management Information System Solution & Services for a Period of up to Five Years with Two One-Year Options.</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20261214'>12/14/2026</td>
+			<td><a href='./cta/solicitationdetails/B26OP04192'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>B25OP00817- Fencing installation and repair for 36 months with two one-year options. INVITATION FOR BIDS (NON-NEGOTIABLE)</td>
+			<td>OPEN</td>
+			<td>Facilities Maintenance</td>	
+			<td data-order='20261214'>12/14/2026</td>
+			<td><a href='./cta/solicitationdetails/B25OP00817'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>C26RI103317777R - REBID - Invitation For Bids (Non- Negotiable) - Furnish and Deliver Twelve (12) Miles of 288 Ribbon Fiber Optic Cable.</td>
+			<td>OPEN</td>
+			<td>Facilities Maintenance</td>	
+			<td data-order='20261214'>12/14/2026</td>
+			<td><a href='./cta/solicitationdetails/C26RI103317777R'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>RFP</td>
+			<td></td>			
+			<td>B26OP03708-Request for Proposal (RFP)-Automobile and Truck Leasing for up to five years with two one-year options</td>
+			<td>OPEN</td>
+			<td>Facilities Maintenance</td>	
+			<td data-order='20261211'>12/11/2026</td>
+			<td><a href='./cta/solicitationdetails/B26OP03708'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1331443A</td>			
+			<td>1331443A: Bagged Deicing Products (Groups A and B)</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20261211'>12/11/2026</td>
+			<td><a href='./city/solicitationdetails/-77309eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1343564</td>			
+			<td>1343564: Taxiway V Reconstruction</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20261211'>12/11/2026</td>
+			<td><a href='./city/solicitationdetails/-79369eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1345895</td>			
+			<td>1345895:Printed Materials for City Events Target Market</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20261210'>12/10/2026</td>
+			<td><a href='./city/solicitationdetails/-67299eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1345895</td>			
+			<td>Printed Materials for City Events Target Market</td>
+			<td>ACTIVE</td>
+			<td>Work Services</td>	
+			<td data-order='20261210'>12/10/2026</td>
+			<td><a href='./city/solicitationdetails/7002non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1347469</td>			
+			<td>1347469: IEPA SRF Census Tract 12 - Block Level Lead Service Line Replacements</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20261209'>12/09/2026</td>
+			<td><a href='./city/solicitationdetails/-79342eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1347470</td>			
+			<td>1347470: IEPA SRF Census Tract 13 - Block Level Lead Service Line Replacements</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20261209'>12/09/2026</td>
+			<td><a href='./city/solicitationdetails/-79343eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1347470</td>			
+			<td>IEPA SRF Census Tract 13 - Block Level Lead Service Line Replacements (LSLR) Projects</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20261209'>12/09/2026</td>
+			<td><a href='./city/solicitationdetails/6995non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1347469   </td>			
+			<td>IEPA SRF Census Tract 12 - Block Level Lead Service Line Replacements (LSLR) Projects</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20261209'>12/09/2026</td>
+			<td><a href='./city/solicitationdetails/6991non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1283875B</td>			
+			<td>1283875B: Horse Waste Removal&Hauling Service for CPD Mounted Unit Target Market</td>
+			<td>ACTIVE</td>
+			<td>Small Order</td>	
+			<td data-order='20261208'>12/08/2026</td>
+			<td><a href='./city/solicitationdetails/-79353eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1303974</td>			
+			<td>Power Tools, Hand Tools, Attachments, Various Fasteners, Supplies & Accessories</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20261207'>12/07/2026</td>
+			<td><a href='./city/solicitationdetails/-78428eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1281267A</td>			
+			<td>1281267A: Carpet Floor Mats, Carpet Tiles, Vinyl Tiles, Supplies and Accessories</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20261207'>12/07/2026</td>
+			<td><a href='./city/solicitationdetails/-78438eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1281345A</td>			
+			<td>AED¿s and Associated Support Materials at ORD MDW International Airports</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20261207'>12/07/2026</td>
+			<td><a href='./city/solicitationdetails/-79356eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>RFP</td>
+			<td></td>			
+			<td>B26OP04834 –  Request for Proposals (RFP) for a Web- Based Environmental Health and Safety Management Software System (EHS), Including Implementation, Support and Services for Three Years with Two One-Year Options</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20261204'>12/04/2026</td>
+			<td><a href='./cta/solicitationdetails/B26OP04834'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1281267A</td>			
+			<td>Carpet Floor Mats, Carpet Tiles, Vinyl Tiles, Supplies and Accessories, Labor, Installation and Removal</td>
+			<td>ACTIVE</td>
+			<td>Work Services</td>	
+			<td data-order='20261204'>12/04/2026</td>
+			<td><a href='./city/solicitationdetails/7003non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1347466</td>			
+			<td>1347466: IEPA SRF Census Tract 10 - Block Level Lead Service Line Replacements</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20261202'>12/02/2026</td>
+			<td><a href='./city/solicitationdetails/-79339eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1347468</td>			
+			<td>1347468: IEPA SRF Census Tract 11 - Block Level Lead Service Line Replacements</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20261202'>12/02/2026</td>
+			<td><a href='./city/solicitationdetails/-79341eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1347468</td>			
+			<td>IEPA SRF Census Tract 11 - Block Level Lead Service Line Replacements (LSLR) Projects</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20261202'>12/02/2026</td>
+			<td><a href='./city/solicitationdetails/6994non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1347466</td>			
+			<td>IEPA SRF Census Tract 10 - Block Level Lead Service Line Replacements (LSLR) Projects</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20261202'>12/02/2026</td>
+			<td><a href='./city/solicitationdetails/6992non-eprocurement'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>B25OP00221-Invitation For Bids (Non- Negotiable) (SBE) Furnish and deliver sheet steel of various sizes and thickness for a period of 36 months.</td>
+			<td>OPEN</td>
+			<td>Facilities Maintenance</td>	
+			<td data-order='20260831'>08/31/2026</td>
+			<td><a href='./cta/solicitationdetails/B25OP00221-Invitation For Bids (Non- Negotiable) (SBE) Furnish and deliver sheet steel of various sizes and thickness for a per'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>RFP</td>
+			<td></td>			
+			<td>B25RG04916 - Request for Proposals for Sale of Surplus Property for a Transit-Oriented Development at 3401 to 3427 N Clark and 947 to 949 W Newport (Vautravers Building)</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20260331'>03/31/2026</td>
+			<td><a href='./cta/solicitationdetails/B25RG04916 - Request for Proposals for Sale of Surplus Property for a Transit-Oriented Development at 3401 to 3427 N Clark and '>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>RFP</td>
+			<td></td>			
+			<td>B25RG04917-Request for Proposals for Sale of Surplus Property for a Transit-Oriented Development at SW Corner of West Roscoe Street and North Clark Street (Portions of 3366-3368 North Clark Street & 947-955 West Roscoe Street)</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20260331'>03/31/2026</td>
+			<td><a href='./cta/solicitationdetails/B25RG04917-Request for Proposals for Sale of Surplus Property for a Transit-Oriented Development at SW Corner of West Roscoe St'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>RFP</td>
+			<td></td>			
+			<td>B25RG04918-Request for Proposals for Sale of Surplus Property for a Transit-Oriented Development at Frontage along North Clark Street (Portions of 3330-3348 North Clark Street)</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20260331'>03/31/2026</td>
+			<td><a href='./cta/solicitationdetails/B25RG04918-Request for Proposals for Sale of Surplus Property for a Transit-Oriented Development at Frontage along North Clark '>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>C25OP103218520 - Invitation For Bids (Non-Negotiable) Cisco Switches For The Rail Network and 60 Months of Hardware Maintenance and Support</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20251003'>10/03/2025</td>
+			<td><a href='./cta/solicitationdetails/C25OP103202708 - Invitation For Bids (Non-Negotiable) Cisco Switches For The Rail Network and 60 Months of Hardware Maintenance'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>B24OP04635R-Tactile and Braille signs for a period of 36 months with two, one-year options.</td>
+			<td>OPEN</td>
+			<td>Facilities Maintenance</td>	
+			<td data-order='20250919'>09/19/2025</td>
+			<td><a href='./cta/solicitationdetails/B24OP04635R-Tactile and Braille signs for a period of 36 months with two, one-year options.'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>B25FC04913 – IFB (Non-negotiable) SMALL BUSINESS OPPORTUNITY FOR LANDSCAPING MAINTENANCE AND SNOW REMOVAL SERVICES FOR THE RED LINE EXTENSION PROJECT FOR A PERIOD OF 60 MONTHS WITH TWO 12-MONTH OPTIONS</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20250908'>09/08/2025</td>
+			<td><a href='./cta/solicitationdetails/B25FC04913 – IFB (Non-negotiable) SMALL BUSINESS OPPORTUNITY FOR LANDSCAPING MAINTENANCE AND SNOW REMOVAL SERVICES FOR THE RED '>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>C25OP103202708 - Invitation For Bids (Non-Negotiable) Cisco Catalyst 9300 Series Switches, and 60 Months of Hardware Maintenance and Support</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20250812'>08/12/2025</td>
+			<td><a href='./cta/solicitationdetails/C25OP103202708 - Invitation For Bids (Non-Negotiable) Cisco Catalyst 9300 Series Switches, and 60 Months of Hardware Maintenanc'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>B21OP80344R4 Escalator handrail and field splicing for a period of 36 months.</td>
+			<td>OPEN</td>
+			<td>Facilities Maintenance</td>	
+			<td data-order='20250804'>08/04/2025</td>
+			<td><a href='./cta/solicitationdetails/B21OP80344R4 Escalator handrail and field splicing for a period of 36 months.'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>B26OP00047R-Various types of welding gases for a period of 36 months with two, one-year options.</td>
+			<td>OPEN</td>
+			<td>Facilities Maintenance</td>	
+			<td data-order='20250730'>07/30/2025</td>
+			<td><a href='./cta/solicitationdetails/B26OP00047R-Various types of welding gases for a period of 36 months with two, one-year options.'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>B24RI04221R - Invitation for Bids (non-negotiable) - Furnish and install office furniture, components and parts for a period of up to 36 months.</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20250729'>07/29/2025</td>
+			<td><a href='./cta/solicitationdetails/B24RI04221R - Invitation for Bids (non-negotiable) - Furnish and install office furniture, components and parts for a period of'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>B26OP03748 - IFB to procure Google Maps Application Programming Interface Multi-Year License Subscription for a period of 36 months with two (2) one-year options.</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20250624'>06/24/2025</td>
+			<td><a href='./cta/solicitationdetails/B26OP03748 - IFB to procure Google Maps Application Programming Interface Multi-Year License Subscription for a period of 36 mo'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1271795A</td>			
+			<td>Lignite Coal Based Powered Activated Carbon</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20250507'>05/07/2025</td>
+			<td><a href='./city/solicitationdetails/6744'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1202668A</td>			
+			<td>SWPP Low Lift Pump Building, Chemical Building and Garage Roof Replacement</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20250501'>05/01/2025</td>
+			<td><a href='./city/solicitationdetails/6735'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1297124</td>			
+			<td>1297124: Ring Tunnel Electrical And Lighting Infrastructure at O'Hare Airport</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20250430'>04/30/2025</td>
+			<td><a href='./city/solicitationdetails/-10392'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1297124</td>			
+			<td>Ring Tunnel Electrical and Lighting Infrastructure</td>
+			<td>ACTIVE</td>
+			<td>Aviation Construction</td>	
+			<td data-order='20250430'>04/30/2025</td>
+			<td><a href='./city/solicitationdetails/6743'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1282249A</td>			
+			<td>1282249A: Pole Painting Services - Target Market</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20250418'>04/18/2025</td>
+			<td><a href='./city/solicitationdetails/-53628'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1289939A</td>			
+			<td>Various Street Sign Making Supplies</td>
+			<td>ACTIVE</td>
+			<td>Work Services</td>	
+			<td data-order='20250418'>04/18/2025</td>
+			<td><a href='./city/solicitationdetails/6736'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1282249A</td>			
+			<td>Pole Painting Services - Target Market</td>
+			<td>ACTIVE</td>
+			<td>Work Services</td>	
+			<td data-order='20250418'>04/18/2025</td>
+			<td><a href='./city/solicitationdetails/6732'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1297545</td>			
+			<td>1297545: Block Level Lead Service Line Replacement (SBI II) - Fairfield</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20250416'>04/16/2025</td>
+			<td><a href='./city/solicitationdetails/-53605'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1232177</td>			
+			<td>1232177: Purchase, Service and Calibration of Friction Testing Equipment</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20250416'>04/16/2025</td>
+			<td><a href='./city/solicitationdetails/-9607'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1232177</td>			
+			<td>Purchase, Service and Calibration of Friction Testing Equipment</td>
+			<td>ACTIVE</td>
+			<td>Work Services</td>	
+			<td data-order='20250416'>04/16/2025</td>
+			<td><a href='./city/solicitationdetails/6746'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1297545</td>			
+			<td>SBI-II: Block Level Lead Service Line Replacement  N. Fairfield Avenue</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20250416'>04/16/2025</td>
+			<td><a href='./city/solicitationdetails/6739'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFP</td>
+			<td>1259216</td>			
+			<td>1259216:Gun Violence Detection Technology</td>
+			<td>ACTIVE</td>
+			<td>Request for Proposal</td>	
+			<td data-order='20250411'>04/11/2025</td>
+			<td><a href='./city/solicitationdetails/-52588'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1256319A</td>			
+			<td>1256319A: Pressure Washing Services (Target Market) (rebid)</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20250411'>04/11/2025</td>
+			<td><a href='./city/solicitationdetails/-10259'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1297544</td>			
+			<td>1297544: Block Level Lead Service Line Replacements (SBI II) - Adams</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20250411'>04/11/2025</td>
+			<td><a href='./city/solicitationdetails/-53604'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1256319A</td>			
+			<td>TARGET MARKET Pressure Washing Services</td>
+			<td>ACTIVE</td>
+			<td>Work Services</td>	
+			<td data-order='20250411'>04/11/2025</td>
+			<td><a href='./city/solicitationdetails/6745'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1297544</td>			
+			<td>SBI-II: Block Level Lead Service Line Replacement  W. Adams Street</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20250411'>04/11/2025</td>
+			<td><a href='./city/solicitationdetails/6740'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFP</td>
+			<td>1259216</td>			
+			<td>Request for Proposals (RFP) for Gun Violence Detection Technology</td>
+			<td>ACTIVE</td>
+			<td>Professional Services</td>	
+			<td data-order='20250411'>04/11/2025</td>
+			<td><a href='./city/solicitationdetails/6734'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFP</td>
+			<td>1309040</td>			
+			<td>Reproductive Health Access Initiative</td>
+			<td>ACTIVE</td>
+			<td>Delegate Agency</td>	
+			<td data-order='20250410'>04/10/2025</td>
+			<td><a href='./city/solicitationdetails/-53645'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1281153</td>			
+			<td>1281153: RSIP Odor Mitigation PH 1</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20250410'>04/10/2025</td>
+			<td><a href='./city/solicitationdetails/-10523'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1281153</td>			
+			<td>Residential Sound Insulation Program Odor Mitigation Phase 1 Chicago Midway and O Hare International Airports</td>
+			<td>ACTIVE</td>
+			<td>Aviation Construction</td>	
+			<td data-order='20250410'>04/10/2025</td>
+			<td><a href='./city/solicitationdetails/6742'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFP</td>
+			<td>1258192</td>			
+			<td>Airfield Training Consulting Services for O'Hare and Midway International Airports</td>
+			<td>ACTIVE</td>
+			<td>Professional Services</td>	
+			<td data-order='20250410'>04/10/2025</td>
+			<td><a href='./city/solicitationdetails/6712'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1297543</td>			
+			<td>1297543: Block Level Lead Service Line Replacements (LSLR) SBI II - Leamington</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20250408'>04/08/2025</td>
+			<td><a href='./city/solicitationdetails/-53603'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1297543</td>			
+			<td>SBI-II: Block Level Lead Service Line Replacement  N. Leamington Avenue</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20250408'>04/08/2025</td>
+			<td><a href='./city/solicitationdetails/6741'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFQ</td>
+			<td>1276670</td>			
+			<td>1276670: Commissioning Agent for Enhanced Commissioning at O¿Hare and Midway</td>
+			<td>ACTIVE</td>
+			<td>Request for Qualification</td>	
+			<td data-order='20250404'>04/04/2025</td>
+			<td><a href='./city/solicitationdetails/-53638'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1267958</td>			
+			<td>1267958: Pershing Road Sewer Improvement Project</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20250404'>04/04/2025</td>
+			<td><a href='./city/solicitationdetails/-53640'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1267958</td>			
+			<td>Pershing Road Sewer Improvement Project</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20250404'>04/04/2025</td>
+			<td><a href='./city/solicitationdetails/6737'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFP</td>
+			<td>1276670</td>			
+			<td>COMMISSIONING AGENT FOR ENHANCED COMMISSIONING AT O HARE</td>
+			<td>ACTIVE</td>
+			<td>Professional Services</td>	
+			<td data-order='20250404'>04/04/2025</td>
+			<td><a href='./city/solicitationdetails/6710'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>B24OP00658-Preventative maintenance, repairs, and parts for material handling/cleaning equipment for a period of 36 months with two one-year options.</td>
+			<td>OPEN</td>
+			<td>Facilities Maintenance</td>	
+			<td data-order='20250403'>04/03/2025</td>
+			<td><a href='./cta/solicitationdetails/B24OP00658-Preventative maintenance, repairs, and parts for material handling/cleaning equipment for a period of 36 months with'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1297547</td>			
+			<td>1297547: Block Level Lead Service Line Replacement (SBI II) - Kenwood</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20250403'>04/03/2025</td>
+			<td><a href='./city/solicitationdetails/-53602'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1297547</td>			
+			<td>SBI-II: Block Level Lead Service Line Replacement  S. Kenwood Avenue</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20250403'>04/03/2025</td>
+			<td><a href='./city/solicitationdetails/6738'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFI</td>
+			<td>1314721</td>			
+			<td>OFFICE PRODUCTIVITY SUITE TECHNOLOGY AND COMMUNITY INVESTMENT</td>
+			<td>ACTIVE</td>
+			<td>Request for Quotation</td>	
+			<td data-order='20250328'>03/28/2025</td>
+			<td><a href='./city/solicitationdetails/-53658'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFP</td>
+			<td>1314721</td>			
+			<td>Request for Information (RFI) for Office Productivity Suite Software and Community Investment</td>
+			<td>ACTIVE</td>
+			<td>Professional Services</td>	
+			<td data-order='20250328'>03/28/2025</td>
+			<td><a href='./city/solicitationdetails/6733'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1273539A</td>			
+			<td>1273539A:  PURCHASE OF VARIOUS OILS, GREASE AND LUBRICANTS (Target Market) Rebid</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20250327'>03/27/2025</td>
+			<td><a href='./city/solicitationdetails/-53595'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1273539A</td>			
+			<td>PURCHASE OF VARIOUS OILS, GREASE AND LUBRICANTS (Target Market) Rebid</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20250327'>03/27/2025</td>
+			<td><a href='./city/solicitationdetails/6728'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1301220</td>			
+			<td>GRADE SEPARATED SERVICE ROADWAY K/L TO S1</td>
+			<td>ACTIVE</td>
+			<td>Aviation Construction</td>	
+			<td data-order='20250327'>03/27/2025</td>
+			<td><a href='./city/solicitationdetails/6730'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>66381B</td>			
+			<td>663813B: BACKHOE LOADERS WITH EXTENDABLE DIPPER STICK AND 19FT  DIGGING DEPTH</td>
+			<td>ACTIVE</td>
+			<td>Vehicles & Heavy Equipment</td>	
+			<td data-order='20250325'>03/25/2025</td>
+			<td><a href='./city/solicitationdetails/-53633'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>663813B</td>			
+			<td>BACKHOE LOADERS WITH EXTENDABLE DIPPER STICK AND 19FT DIGGING DEPTH</td>
+			<td>ACTIVE</td>
+			<td>Vehicles & Heavy Equipment</td>	
+			<td data-order='20250325'>03/25/2025</td>
+			<td><a href='./city/solicitationdetails/6723'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1291433</td>			
+			<td>1291433: Integrated Pest Management - Target Market</td>
+			<td>ACTIVE</td>
+			<td>Work Service</td>	
+			<td data-order='20250324'>03/24/2025</td>
+			<td><a href='./city/solicitationdetails/-53585'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1291433</td>			
+			<td>Integrated Pest Management - Target Market</td>
+			<td>ACTIVE</td>
+			<td>Work Services</td>	
+			<td data-order='20250324'>03/24/2025</td>
+			<td><a href='./city/solicitationdetails/6707'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1285012</td>			
+			<td>1285012: ESWPP Sinkhole Repairs South of Reservoir</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20250321'>03/21/2025</td>
+			<td><a href='./city/solicitationdetails/-53583'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1289939A</td>			
+			<td>1289939A: Various Street Sign Making Supplies</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20250321'>03/21/2025</td>
+			<td><a href='./city/solicitationdetails/-44578'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1285012</td>			
+			<td>ESWPP Sinkhole Repairs South of Reservoir</td>
+			<td>ACTIVE</td>
+			<td>Large Construction</td>	
+			<td data-order='20250321'>03/21/2025</td>
+			<td><a href='./city/solicitationdetails/6685'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFP</td>
+			<td>1258192</td>			
+			<td>1258192: Airfield Training Consulting Services</td>
+			<td>ACTIVE</td>
+			<td>Request for Proposal</td>	
+			<td data-order='20250320'>03/20/2025</td>
+			<td><a href='./city/solicitationdetails/-53599'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1292942</td>			
+			<td>1293718: Purchase and Delivery of Compostable Bag Liners</td>
+			<td>ACTIVE</td>
+			<td>Small Order</td>	
+			<td data-order='20250318'>03/18/2025</td>
+			<td><a href='./city/solicitationdetails/-53609'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1301220</td>			
+			<td>1301220: Grade Separated Service Roadway (Federally Funded) at O'Hare Airport</td>
+			<td>ACTIVE</td>
+			<td>Construction</td>	
+			<td data-order='20250318'>03/18/2025</td>
+			<td><a href='./city/solicitationdetails/-53598'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1293718</td>			
+			<td>Purchase and Delivery of Compostable Bag Liners</td>
+			<td>ACTIVE</td>
+			<td>Small Orders</td>	
+			<td data-order='20250318'>03/18/2025</td>
+			<td><a href='./city/solicitationdetails/6729'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1275531</td>			
+			<td>1275531: Bridge Structural Grating Groups A and B</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20250314'>03/14/2025</td>
+			<td><a href='./city/solicitationdetails/-53587'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1283875</td>			
+			<td>New Request for Purchase of Horse Waste Removal & Hauling Service for Chicago Police Department</td>
+			<td>ACTIVE</td>
+			<td>Small Orders</td>	
+			<td data-order='20250314'>03/14/2025</td>
+			<td><a href='./city/solicitationdetails/6727'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1275531</td>			
+			<td>BRIDGE STRUCTURAL GRATING GROUPS A AND B</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20250314'>03/14/2025</td>
+			<td><a href='./city/solicitationdetails/6675'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CTA</td>
+			<td>IFB</td>
+			<td></td>			
+			<td>C23CT102920745 - IFB - To furnish, deliver, and install 114 IVN3 equipment to be upgraded to IVN5, 850 IVN4 to be upgraded to IVN5, 7 BiB to be upgraded, and 38 TCH upgrades for equipment used on various Chicago Transit Authority (CTA) vehicles.</td>
+			<td>OPEN</td>
+			<td>IT & Professional Services</td>	
+			<td data-order='20231011'>10/11/2023</td>
+			<td><a href='./cta/solicitationdetails/C23CT102920745'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1193011A</td>			
+			<td>TARGET MARKET CONSTRUCTION MANAGER FOR MIDWAY AND OHARE INTERNATIONAL AIRPORTS</td>
+			<td>ACTIVE</td>
+			<td>Professional Services</td>	
+			<td data-order='20230808'>08/08/2023</td>
+			<td><a href='./city/solicitationdetails/6459'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1234882</td>			
+			<td>1234882: GRAFFITI REMOVAL CHEMICAL</td>
+			<td>ACTIVE</td>
+			<td>Commodities</td>	
+			<td data-order='20230511'>05/11/2023</td>
+			<td><a href='./city/solicitationdetails/-8403'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>RFP</td>
+			<td>1244856</td>			
+			<td>Spec 1244856 Project Management Chicago Block Clubs</td>
+			<td>ACTIVE</td>
+			<td></td>	
+			<td data-order='20220504'>05/04/2022</td>
+			<td><a href='./city/solicitationdetails/-8670'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1223071</td>			
+			<td>RFP for Target Market Temporary Clerical, Administrative and Other Support Personnel</td>
+			<td>ACTIVE</td>
+			<td>Professional Services</td>	
+			<td data-order='20220401'>04/01/2022</td>
+			<td><a href='./city/solicitationdetails/6275'>Details</a></td>
+		</tr>				
+	
+		<tr>
+			<td>CITY</td>
+			<td>BID</td>
+			<td>1151766A</td>			
+			<td>Wide Format Color/Black & White Integrated Multi-Functional Scanner/Plotters and Related Services Rebid</td>
+			<td>ACTIVE</td>
+			<td>Work Services</td>	
+			<td data-order='20211112'>11/12/2021</td>
+			<td><a href='./city/solicitationdetails/6225'>Details</a></td>
+		</tr>				
+	
+	</tbody>
+</table>
+
+<script>
+var _order = [[ 6, 'desc' ]];
+</script>
+
+
+		  	</div>
+	  	</div>
+	
+	
+	<!-- JS WITH SEARCH RELEATED FUNCTIONALITY -->  
+	<script src="/vcsearch/resources/City-1.0/application.js"></script>
+
+<div>
+<input type="hidden" name="_csrf" value="ee30e1ce-f5ec-4b7f-8368-29865b4df8b1" />
+</div></form>
+
+		</div>
+	
+	<!-- Footer -->
+	
+	
+</div>
+
+
+<script>
+
+$(document).ready(function () {
+        function resizeParent() {
+            var data = {
+                height:$(document).height(),
+                width:$(document).width(),
+                bodyHeight:$("body > div").height(),
+                message:'resize'
+            };
+                                             
+            if(window.parent) {
+                window.parent.postMessage(data,"*");
+            }
+        }
+        resizeParent();  
+        $( window ).resize( function() {
+            resizeParent();
+        });
+        
+                              setInterval(function(){ 
+                                             resizeParent();  
+                              }, 3000);
+                              
+               });
+
+</script>
+
+
+
+<!-- JavaScript -->
+<script src="https://webapps1.cityofchicago.org/cdn/Bootstrap-4.0.0-beta.2/assets/js/vendor/popper.min.js"></script>
+<script src="https://webapps1.cityofchicago.org/cdn/Bootstrap-4.0.0-beta.2/js/bootstrap.min.js"></script>
+
+<script type="text/javascript"  src="/GF-Ij9G_Er/UaiLM-bR/vk/LpJiNw1kaXt5/OmliZFd6PAI/V3oiJQ/UABRN5AQ?v=584ac5e8-61e9-6248-268f-ad38168a172c" defer></script></body>
