@@ -88,7 +88,11 @@ if not raw_secret:
     raw_secret = secrets.token_hex(16)
 app.config['SECRET_KEY'] = raw_secret
 app.config['UPLOAD_FOLDER'] = os.path.join(base_dir, 'uploads')
-app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
+try:
+    MAX_CONTENT_LENGTH_MB = max(1, int((os.getenv('MAX_CONTENT_LENGTH_MB') or '50').strip()))
+except (TypeError, ValueError):
+    MAX_CONTENT_LENGTH_MB = 50
+app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH_MB * 1024 * 1024 + 1024 * 1024  # +1MB multipart overhead
 app.config['WTF_CSRF_ENABLED'] = True
 app.config['SESSION_COOKIE_SECURE'] = os.getenv('ENV') == 'production'
 app.config['SESSION_COOKIE_HTTPONLY'] = True
@@ -2918,7 +2922,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 @app.errorhandler(RequestEntityTooLarge)
 def handle_413(e):
-    return jsonify({'success': False, 'error': 'File too large. Maximum size is 16MB.'}), 413
+    return jsonify({'success': False, 'error': f'File too large. Maximum size is {MAX_CONTENT_LENGTH_MB}MB.'}), 413
 
 
 #LOGGING
@@ -3068,6 +3072,18 @@ def ensure_qdrant_text_indexes():
                     logging.info(f"[Qdrant] Text index already exists for field: {field}")
                 else:
                     logging.warning(f"[Qdrant] Failed to create text index for {field}: {idx_err}")
+        try:
+            client.create_payload_index(
+                collection_name="government_contracts",
+                field_name="hash_value",
+                field_schema=models.PayloadSchemaType.KEYWORD,
+            )
+            logging.info("[Qdrant] Keyword index created for field: hash_value")
+        except Exception as idx_err:
+            if "already exists" in str(idx_err).lower():
+                logging.info("[Qdrant] Keyword index already exists for field: hash_value")
+            else:
+                logging.warning(f"[Qdrant] Failed to create keyword index for hash_value: {idx_err}")
         _qdrant_text_indexes_created = True
     except Exception as e:
         logging.error(f"[Qdrant] Error ensuring text indexes: {e}")
@@ -4380,7 +4396,7 @@ Allowed categories:
 Respond with exactly one category from the list above."""
 
         response = client_SMART_SEARCH_OPENAI_API_KEY.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}
@@ -4488,7 +4504,7 @@ Respond with exactly one category from the list above."""
 
         # Call OpenAI with OPENAI_API_KEY key
         response = client_SMART_SEARCH_OPENAI_API_KEY.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}
@@ -4622,7 +4638,7 @@ Respond with exactly one category from the list above."""
 
         # Call OpenAI with OPENAI_API_KEY key
         response = client_SMART_SEARCH_OPENAI_API_KEY.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}
@@ -5162,8 +5178,8 @@ def generate_naics_codes_with_ai(payload, hash_value=None):
     """
     global AI_NAICS_CACHE
     
-    # Check cache first
-    if hash_value and hash_value in AI_NAICS_CACHE:
+    # Check cache first (ignore empty cached failures so model/transient recoveries retry)
+    if hash_value and AI_NAICS_CACHE.get(hash_value):
         return AI_NAICS_CACHE[hash_value]
     
     try:
@@ -5200,7 +5216,7 @@ Requirements:
         
         # Call OpenAI with OPENAI_API_KEY key
         response = client_SMART_SEARCH_OPENAI_API_KEY.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}
@@ -5229,10 +5245,6 @@ Requirements:
         
     except Exception as e:
         app.logger.error(f"[AI_NAICS] Error generating NAICS codes: {e}")
-        # Cache empty result to avoid repeated failures
-        if hash_value:
-            AI_NAICS_CACHE[hash_value] = ""
-            save_ai_naics_cache()  # Persist to disk
         return ""
 
 
@@ -5311,7 +5323,7 @@ Requirements:
         
         # Call OpenAI with OPENAI_API_KEY key
         response = client_SMART_SEARCH_OPENAI_API_KEY.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}
@@ -5888,7 +5900,7 @@ def generate_description():
     ]
 
     completion = client_CS_BUILDER_OPENAI_API_KEY.chat.completions.create(
-        model="gpt-3.5-turbo",
+        model="gpt-4o-mini",
         messages=messages,
         max_tokens=150
     )
@@ -5941,7 +5953,7 @@ def generate_bullet_points():
     for attempt in range(max_retries):
         try:
             completion = client_CS_BUILDER_OPENAI_API_KEY.chat.completions.create(
-                model="gpt-3.5-turbo",
+                model="gpt-4o-mini",
                 messages=messages,
                 max_tokens=150
             )
@@ -6172,7 +6184,7 @@ USER_allowed_csv_filenames = [
 
 
 
-def process_selected_contract(user_uploads_dir, hash_value, model="gpt-3.5-turbo", total_token_threshold=14000):
+def process_selected_contract(user_uploads_dir, hash_value, model="gpt-4o-mini", total_token_threshold=14000):
     """
         Process only selected contract data and capability statements from the user upload catalog.
         
@@ -6185,7 +6197,7 @@ def process_selected_contract(user_uploads_dir, hash_value, model="gpt-3.5-turbo
         
         :param user_uploads_dir: The directory where the user uploaded the file.
         :param hash_value: the Qdrant point ID used to uniquely locate the contract
-        :param model: name of the OpenAI model used, default "gpt-3.5-turbo"
+        :param model: name of the OpenAI model used, default "gpt-4o-mini"
         :param total_token_threshold: total token limit, need to summarize if exceeding this value
         :return: final merged text string
     """
@@ -8115,11 +8127,14 @@ def upload_and_process():
 
 ##HELP FUNCTION FOR CS FEEDBACK!!
 
-def count_tokens(text, model="gpt-3.5-turbo"):
-    encoding = tiktoken.encoding_for_model(model)
+def count_tokens(text, model="gpt-4o-mini"):
+    try:
+        encoding = tiktoken.encoding_for_model(model)
+    except KeyError:
+        encoding = tiktoken.get_encoding("o200k_base")
     return len(encoding.encode(text))
 
-def summarize_text(text, model="gpt-3.5-turbo", temperature=0.3, max_tokens=500):
+def summarize_text(text, model="gpt-4o-mini", temperature=0.3, max_tokens=500):
     """
     使用 GPT 对长文本进行摘要，生成一个简明摘要文本。
     """
@@ -8191,7 +8206,7 @@ def ask_CS_feedback():
     print("System Prompt (first 300 chars):", system_prompt[:300])
     try:
         response = client_CS_BUILDER_OPENAI_API_KEY.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_query}
@@ -8216,7 +8231,7 @@ def ask_CS_feedback():
 
 ##3/4/2025 CHANGES
 def process_files_user_input(user_uploads_dir,
-                             model="gpt-3.5-turbo",
+                             model="gpt-4o-mini",
                              single_row_max_len=1000,
                              total_token_threshold=14000):
     """
@@ -8225,7 +8240,7 @@ def process_files_user_input(user_uploads_dir,
        If the overall tokens approach the threshold, perform further summarization or skip the row.
     3. Finally, return the concatenated string.
     :param user_uploads_dir: The directory containing the user's uploaded files.
-    :param model: The model to use, default is gpt-3.5-turbo.
+    :param model: The model to use, default is gpt-4o-mini.
     :param single_row_max_len: The character length threshold for summarizing an individual row.
     :param total_token_threshold: The overall token threshold to avoid exceeding the model's limit.
     :return: A concatenated string of the processed text.
@@ -8324,7 +8339,7 @@ def ask_model_question():
     
     try:
         response = client_BID_RESPONSE_OPENAI_API_KEY.chat.completions.create(
-            model="ft:gpt-3.5-turbo-0125:personal:bid-response:9oyXR6qz", # calling custom open ai model 
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": combined_content},
                 {"role": "user", "content": user_query}
@@ -11610,7 +11625,7 @@ Format: {{"code": "description", ...}}
 Keep descriptions concise (under 50 words each)."""
         
         response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": "You are a NAICS code expert. Return only valid JSON."},
                 {"role": "user", "content": prompt}
@@ -11759,7 +11774,7 @@ Only include fields you can clearly identify. Return ONLY valid JSON, no additio
         ]
         
         completion = client_CS_BUILDER_OPENAI_API_KEY.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=messages,
             max_tokens=2000,
             temperature=0.1
@@ -12308,7 +12323,7 @@ def tailor_cs_for_contract():
     # 7. 调用OpenAI API获取tailored建议
     try:
         response = client_BID_RESPONSE_OPENAI_API_KEY.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt}
             ],
@@ -15650,6 +15665,11 @@ def create_contract_analysis_job():
             'message': 'Contract analysis job created. Poll /api/contract-analysis/jobs/{job_id} for status.'
         })
         
+    except RequestEntityTooLarge:
+        return jsonify({
+            'success': False,
+            'error': f'Upload request exceeds the {MAX_CONTENT_LENGTH_MB}MB size limit.',
+        }), 413
     except Exception as e:
         logging.error(f"Error creating contract analysis job: {e}", exc_info=True)
         return jsonify({'success': False, 'error': str(e)}), 500
