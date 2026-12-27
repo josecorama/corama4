@@ -94,14 +94,14 @@ _SOLICITATION_LABEL_RX = re.compile(
 )
 
 
-def _is_excluded_doc(anchor: str, url: str) -> bool:
+def _is_excluded_doc(anchor: str, url: str, *, context: str = "") -> bool:
     parsed = urlparse(url)
     path_label = f"{anchor} {unquote(parsed.path)} {unquote(parsed.query)}"
     matches = list(EXCLUDE_DOC_RX.finditer(path_label))
     if not matches:
         return False
     filename = unquote(parsed.path.rstrip("/").split("/")[-1])
-    leaf_label = f"{anchor} {filename}"
+    leaf_label = f"{anchor} {filename} {context}"
     if _SOLICITATION_LABEL_RX.search(leaf_label) and all(
         m.group(0).lower().startswith("audit") for m in matches
     ):
@@ -1042,7 +1042,7 @@ def notice_from_html(row, html, url, fetcher, today, base_url: Optional[str] = N
         }
         for a in soup.find_all("a", href=True)
         if re.search(r"\.(?:pdf|docx)($|\?)|/DocumentCenter/View/\d+", a["href"], re.I)
-        and not _is_excluded_doc(a.get_text(" ", strip=True), urljoin(base_url, a["href"]))
+        and not _is_excluded_doc(a.get_text(" ", strip=True), urljoin(base_url, a["href"]), context=title)
     ]
     source = "html_detail"
     if len(text) < MIN_DESCRIPTION_CHARS and docs:

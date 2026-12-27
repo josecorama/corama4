@@ -841,3 +841,15 @@ def test_notice_from_html_keeps_auditing_rfp_pdf_on_detail_page():
     assert notice["payload"]["due_date"] == "20/01/2027"
     assert notice["payload"]["primary_document_url"] == "https://pbcchicago.com/files/RFP-Auditing-Services-FY27.pdf"
 
+    rel_html = (
+        '<html><body><main><h1>RFP for Auditing Services</h1>'
+        '<p>Sealed proposals requested.</p>'
+        '<a href="specs.pdf">Download PDF</a>'
+        '</main></body></html>'
+    )
+    rel_notice = L.notice_from_html(
+        row, rel_html, "https://pbcchicago.com/opportunities/audit-services/", _FakeFetcher(), date(2026, 12, 27)
+    )
+    assert rel_notice is not None and rel_notice["reject"] is None
+    assert rel_notice["payload"]["primary_document_url"] == "https://pbcchicago.com/opportunities/audit-services/specs.pdf"
+
