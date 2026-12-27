@@ -1042,7 +1042,7 @@ def notice_from_html(row, html, url, fetcher, today, base_url: Optional[str] = N
         }
         for a in soup.find_all("a", href=True)
         if re.search(r"\.(?:pdf|docx)($|\?)|/DocumentCenter/View/\d+", a["href"], re.I)
-        and not EXCLUDE_DOC_RX.search(f"{a.get_text(' ', strip=True)} {a['href']}")
+        and not _is_excluded_doc(a.get_text(" ", strip=True), urljoin(base_url, a["href"]))
     ]
     source = "html_detail"
     if len(text) < MIN_DESCRIPTION_CHARS and docs:

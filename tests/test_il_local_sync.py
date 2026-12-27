@@ -816,3 +816,28 @@ def test_notice_links_matches_opportunities_and_procurement_detail_and_keeps_mai
     )
     assert "January 15, 2027" in L.main_text(L.page_soup(sidebar_html))
 
+
+def test_notice_from_html_keeps_auditing_rfp_pdf_on_detail_page():
+    class _FakeFetcher:
+        def pdf_text(self, url):
+            return (
+                "Request for Proposals for Auditing Services. Proposals are due January 20, 2027 at 2:00 PM. "
+                + "Scope covers annual financial statement auditing services for fiscal years 2027-2029. " * 5
+            )
+
+    html = (
+        '<html><body><main><h1>RFP for Auditing Services</h1>'
+        '<p>Sealed proposals requested.</p>'
+        '<a href="/files/RFP-Auditing-Services-FY27.pdf">RFP for Auditing Services</a>'
+        '</main></body></html>'
+    )
+    row = {"Code": "CHI-PBC", "UnitName": "PBC", "Description": "Commission",
+           "County": "Cook", "City": "Chicago", "ZIP": "60602",
+           "bids_url": "https://pbcchicago.com/current-opportunities-1-0/"}
+    notice = L.notice_from_html(
+        row, html, "https://pbcchicago.com/opportunities/rfp-auditing/", _FakeFetcher(), date(2026, 12, 27)
+    )
+    assert notice is not None and notice["reject"] is None
+    assert notice["payload"]["due_date"] == "20/01/2027"
+    assert notice["payload"]["primary_document_url"] == "https://pbcchicago.com/files/RFP-Auditing-Services-FY27.pdf"
+
