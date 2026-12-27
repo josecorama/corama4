@@ -776,7 +776,7 @@ def test_notice_links_allows_audit_host_and_auditing_rfp_but_excludes_audit_repo
         '<html><body>'
         '<a href="2027-RFP-Files/26-RFP-27-01-DHS-Full-Text.pdf">RFP 27-01 DHS</a>'
         '<a href="https://chiexec.com/wp-content/uploads/2026/11/CEA-RFP-For-Auditing-Services-FY27-FY29.pdf">RFP for Auditing Services FY27-FY29</a>'
-        '<a href="https://example.org/FY2025-Annual-Audit.pdf">FY2025 Annual Financial Audit</a>'
+        '<a href="https://example.org/rfps/FY2025-Annual-Audit.pdf">FY2025 Annual Financial Audit</a>'
         '<a href="https://example.org/RFP-Auditing-Services-Addendum-1.pdf">RFP Auditing Services Addendum 1</a>'
         '</body></html>'
     )
@@ -784,7 +784,7 @@ def test_notice_links_allows_audit_host_and_auditing_rfp_but_excludes_audit_repo
     urls = [u for u, _ in pdfs]
     assert "https://www.auditor.illinois.gov/Procurement-Bulletin/RFPs/2027-RFP-Files/26-RFP-27-01-DHS-Full-Text.pdf" in urls
     assert "https://chiexec.com/wp-content/uploads/2026/11/CEA-RFP-For-Auditing-Services-FY27-FY29.pdf" in urls
-    assert "https://example.org/FY2025-Annual-Audit.pdf" not in urls
+    assert "https://example.org/rfps/FY2025-Annual-Audit.pdf" not in urls
     assert "https://example.org/RFP-Auditing-Services-Addendum-1.pdf" not in urls
 
 

@@ -94,11 +94,15 @@ _SOLICITATION_LABEL_RX = re.compile(
 )
 
 
-def _is_excluded_doc(path_label: str) -> bool:
+def _is_excluded_doc(anchor: str, url: str) -> bool:
+    parsed = urlparse(url)
+    path_label = f"{anchor} {unquote(parsed.path)} {unquote(parsed.query)}"
     matches = list(EXCLUDE_DOC_RX.finditer(path_label))
     if not matches:
         return False
-    if _SOLICITATION_LABEL_RX.search(path_label) and all(
+    filename = unquote(parsed.path.rstrip("/").split("/")[-1])
+    leaf_label = f"{anchor} {filename}"
+    if _SOLICITATION_LABEL_RX.search(leaf_label) and all(
         m.group(0).lower().startswith("audit") for m in matches
     ):
         return False
@@ -944,10 +948,8 @@ def notice_links_with_context(
     for a in soup.find_all("a", href=True):
         url = urljoin(page_url, a["href"]).split("#")[0]
         anchor = re.sub(r"\s+", " ", a.get_text(" ", strip=True))
-        parsed = urlparse(url)
         label = f"{anchor} {unquote(url)}"
-        path_label = f"{anchor} {unquote(parsed.path)} {unquote(parsed.query)}"
-        if not url.startswith("http") or _is_excluded_doc(path_label):
+        if not url.startswith("http") or _is_excluded_doc(anchor, url):
             continue
         is_pdf = re.search(r"\.(?:pdf|docx)($|\?)|/DocumentCenter/View/\d+", url, re.I)
         if is_pdf:
