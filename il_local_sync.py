@@ -614,8 +614,8 @@ def _weekday_yearless_due(text: str, today: date) -> Optional[date]:
         before = text[max(line_start, m.start() - 60):m.start()]
         if NOT_DUE_RX.search(before):
             continue
-        # Stay within the same sentence/line so a following site-visit sentence cannot match (skip A.M./P.M.).
-        window = re.split(r"[\n;]|(?<=[a-z]{2})\.\s+", text[m.end():m.end() + 120])[0]
+        # Stay within the same sentence/line (skip leading whitespace/newlines after the label, A.M./P.M., and month abbrevs like 'Jan. 8th').
+        window = re.split(r"[\n;]|(?<=[a-z]{2})\.\s+(?=[A-Z])", text[m.end():m.end() + 120].lstrip(" :\t\r\n"))[0]
         cands: List[date] = []
         for wm in _WEEKDAY_MONTH_DAY_RX.finditer(window):
             if NOT_DUE_RX.search(window[:wm.start()]):
@@ -629,11 +629,11 @@ def _weekday_yearless_due(text: str, today: date) -> Optional[date]:
         if not cands:
             continue
         if EXTENDED_RX.search(f"{before} {window}"):
-            extended_dates.append(max(cands))
+            extended_dates.append(cands[-1])
         elif first_due is None:
             first_due = cands[0]
     if extended_dates:
-        return max(extended_dates)
+        return extended_dates[-1]
     return first_due
 
 

@@ -717,13 +717,19 @@ def test_notice_links_supports_docx_and_excludes_bids_results():
 def test_find_due_date_weekday_verified_yearless_fallback():
     today = date(2026, 12, 26)
     good = "Bids will be received until exactly 11:00 A.M. Friday, January 8th at the Park Services Facility."
+    abbrev_month = "Bids will be received until 11:00 A.M. Friday, Jan. 8th at the Park Services Facility."
+    next_line = "Submission Deadline:\nFriday, January 8th at 11:00 A.M."
     wrong_wd = "Bids will be received until exactly 11:00 A.M. Wednesday, January 8th at the Park Services Facility."
     next_sentence_visit = "Bids will be received at the Park Services Facility. A mandatory site visit will be held Friday, January 8th."
     extended = "Bid opening extended from Friday, January 8th to Friday, January 15th at 11:00 A.M."
+    earlier = "Bid opening rescheduled from Friday, January 15th to Friday, January 8th at 11:00 A.M."
     assert L.find_due_date(good, today) == date(2027, 1, 8)
+    assert L.find_due_date(abbrev_month, today) == date(2027, 1, 8)
+    assert L.find_due_date(next_line, today) == date(2027, 1, 8)
     assert L.find_due_date(wrong_wd, today) is None
     assert L.find_due_date(next_sentence_visit, today) is None
     assert L.find_due_date(extended, today) == date(2027, 1, 15)
+    assert L.find_due_date(earlier, today) == date(2027, 1, 8)
     assert L.find_due_date(good, today, allow_yearless=False) is None
 
 
