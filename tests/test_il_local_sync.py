@@ -729,11 +729,12 @@ def test_find_due_date_weekday_verified_yearless_fallback():
 
 def test_docx_rejects_dtd_entity_declaration():
     import io, zipfile
-    xml = '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY x "y">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&x;</w:t></w:r></w:p></w:body></w:document>'
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        zf.writestr("word/document.xml", xml)
-    assert L.docx_bytes_to_text(buf.getvalue()) is None
+    xml = '<?xml version="1.0" encoding="utf-16"?><!DOCTYPE foo [<!ENTITY x "y">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&x;</w:t></w:r></w:p></w:body></w:document>'
+    for enc in ("utf-8", "utf-16"):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("word/document.xml", xml.replace("utf-16", enc).encode(enc))
+        assert L.docx_bytes_to_text(buf.getvalue()) is None
 
 
 def test_fetch_pdf_notices_accepts_docx_notice():

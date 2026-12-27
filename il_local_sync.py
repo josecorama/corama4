@@ -25,7 +25,7 @@ import socket
 import threading
 import time
 import uuid
-import xml.etree.ElementTree as ET
+from xml.parsers import expat
 import zipfile
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -285,7 +285,7 @@ class DocxText(str):
 
 
 _DOCX_XML_MAX_BYTES = 10 * 1024 * 1024
-_DOCX_NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+_DOCX_W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 
 def docx_bytes_to_text(data: bytes) -> Optional[str]:
@@ -304,17 +304,47 @@ def docx_bytes_to_text(data: bytes) -> Optional[str]:
             if len(xml_bytes) > _DOCX_XML_MAX_BYTES:
                 log.info("[IL Local] .docx word/document.xml stream exceeds %d bytes — skipped", _DOCX_XML_MAX_BYTES)
                 return None
-        if re.search(rb"<!(?:DOCTYPE|ENTITY)\b", xml_bytes, re.I):
-            log.warning("[IL Local] .docx contains DTD/ENTITY declaration — skipped")
-            return None
-        root = ET.fromstring(xml_bytes)
-    except (zipfile.BadZipFile, ET.ParseError, OSError):
+        paras: List[str] = []
+        cur: List[str] = []
+        t_depth = 0
+        w_p = f"{_DOCX_W_NS} p"
+        w_t = f"{_DOCX_W_NS} t"
+        parser = expat.ParserCreate(namespace_separator=" ")
+
+        def _reject_dtd(*_args):
+            raise expat.ExpatError("DTD declarations are forbidden in .docx XML")
+
+        def _start(name, _attrs):
+            nonlocal t_depth
+            if name == w_p and cur:
+                line = "".join(cur).strip()
+                if line:
+                    paras.append(line)
+                cur.clear()
+            elif name == w_t:
+                t_depth += 1
+
+        def _end(name):
+            nonlocal t_depth
+            if name == w_t:
+                t_depth = max(0, t_depth - 1)
+            elif name == w_p and cur:
+                line = "".join(cur).strip()
+                if line:
+                    paras.append(line)
+                cur.clear()
+
+        def _data(chunk):
+            if t_depth > 0:
+                cur.append(chunk)
+
+        parser.StartDoctypeDeclHandler = _reject_dtd
+        parser.StartElementHandler = _start
+        parser.EndElementHandler = _end
+        parser.CharacterDataHandler = _data
+        parser.Parse(xml_bytes, True)
+    except (zipfile.BadZipFile, expat.ExpatError, OSError):
         return None
-    paras = []
-    for p in root.findall(".//w:p", _DOCX_NS):
-        line = "".join(node.text or "" for node in p.findall(".//w:t", _DOCX_NS)).strip()
-        if line:
-            paras.append(line)
     return DocxText(clean_text("\n".join(paras)))
 
 
