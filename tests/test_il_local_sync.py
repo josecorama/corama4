@@ -680,3 +680,92 @@ def test_fetch_pdf_notices_uses_row_due_date_when_pdf_date_missing_or_extended()
     assert [n["reject"] for n in notices] == [None, None, None]
     assert [n["payload"]["due_date"] for n in notices] == ["21/01/2027", "28/01/2027", "10/01/2027"]
     assert notices[0]["payload"]["title"] == "Campus-Wide Window Replacement (Bid)"
+
+
+def _make_docx(paragraphs):
+    import io, zipfile
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    body = "".join(f"<w:p><w:r><w:t>{p}</w:t></w:r></w:p>" for p in paragraphs)
+    xml = f'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="{ns}"><w:body>{body}</w:body></w:document>'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", xml)
+    return buf.getvalue()
+
+
+def test_docx_bytes_to_text_extracts_paragraphs_and_marks_source():
+    data = _make_docx(["Legal Notice", "Sealed bids will be received until January 8, 2027."])
+    out = L.docx_bytes_to_text(data)
+    assert isinstance(out, L.DocxText)
+    assert L._pdf_source(out) == "docx_text"
+    assert "Legal Notice" in out and "January 8, 2027" in out
+    assert L.docx_bytes_to_text(b"not a zip") is None
+
+
+def test_notice_links_supports_docx_and_excludes_bids_results():
+    html = (
+        '<html><body>'
+        '<a href="https://cdn.example.org/files/notice1.docx">View notice , Vehicle Replacement (PDF, opens in new tab)</a>'
+        '<a href="https://example.org/results.pdf">Bids results , Fitness First Equipment</a>'
+        '</body></html>'
+    )
+    docs, _ = L.notice_links(html, "https://www.skokieparks.org/bidding-and-projects")
+    assert [u for u, _ in docs] == ["https://cdn.example.org/files/notice1.docx"]
+    assert L.clean_title(docs[0][1]) == "Vehicle Replacement"
+
+
+def test_find_due_date_weekday_verified_yearless_fallback():
+    today = date(2026, 12, 26)
+    good = "Bids will be received until exactly 11:00 A.M. Friday, January 8th at the Park Services Facility."
+    abbrev_month = "Bids will be received until 11:00 A.M. Friday, Jan. 8th at the Park Services Facility."
+    next_line = "Submission Deadline:\nFriday, January 8th at 11:00 A.M."
+    wrong_wd = "Bids will be received until exactly 11:00 A.M. Wednesday, January 8th at the Park Services Facility."
+    next_sentence_visit = "Bids will be received at the Park Services Facility. A mandatory site visit will be held Friday, January 8th."
+    extended = "Bid opening extended from Friday, January 8th to Friday, January 15th at 11:00 A.M."
+    earlier = "Bid opening rescheduled from Friday, January 15th to Friday, January 8th at 11:00 A.M."
+    assert L.find_due_date(good, today) == date(2027, 1, 8)
+    assert L.find_due_date(abbrev_month, today) == date(2027, 1, 8)
+    assert L.find_due_date(next_line, today) == date(2027, 1, 8)
+    assert L.find_due_date(wrong_wd, today) is None
+    assert L.find_due_date(next_sentence_visit, today) is None
+    assert L.find_due_date(extended, today) == date(2027, 1, 15)
+    assert L.find_due_date(earlier, today) == date(2027, 1, 8)
+    assert L.find_due_date(good, today, allow_yearless=False) is None
+
+
+def test_docx_rejects_dtd_entity_declaration():
+    import io, zipfile
+    xml = '<?xml version="1.0" encoding="utf-16"?><!DOCTYPE foo [<!ENTITY x "y">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&x;</w:t></w:r></w:p></w:body></w:document>'
+    for enc in ("utf-8", "utf-16"):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("word/document.xml", xml.replace("utf-16", enc).encode(enc))
+        assert L.docx_bytes_to_text(buf.getvalue()) is None
+
+
+def test_fetch_pdf_notices_accepts_docx_notice():
+    class _FakeFetcher:
+        def __init__(self, texts):
+            self._texts = texts
+        def pdf_text(self, url):
+            return self._texts[url]
+
+    row = {"Code": "016/114/08", "UnitName": "Skokie", "Description": "Park District",
+           "County": "Cook", "City": "Skokie", "ZIP": "60077",
+           "bids_url": "https://www.skokieparks.org/bidding-and-projects"}
+    url = "https://cdn.sanity.io/files/rd2jp19s/production/abc.docx"
+    text = L.DocxText(
+        "Legal Notice\nThe Skokie Park District will receive sealed bids for the 2027 Vehicle Replacements. "
+        "Bids will be received until exactly 11:00 A.M. Friday, January 8th at the Park Services Facility. "
+        + "Scope of work includes providing two municipal utility vehicles. " * 6
+    )
+    notices = L.fetch_pdf_notices(
+        row, [(url, "View notice , Vehicle Replacement (PDF, opens in new tab)")],
+        row["bids_url"], _FakeFetcher({url: text}), date(2026, 12, 26), limit=5, skip_ids=set(),
+    )
+    assert len(notices) == 1 and notices[0]["reject"] is None
+    p = notices[0]["payload"]
+    assert p["title"] == "Vehicle Replacement"
+    assert p["due_date"] == "08/01/2027"
+    assert p["description_source"] == "docx_text"
+    assert p["document_urls"][0]["kind"] == "docx"

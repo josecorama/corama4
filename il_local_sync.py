@@ -25,6 +25,8 @@ import socket
 import threading
 import time
 import uuid
+from xml.parsers import expat
+import zipfile
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import unquote, urljoin, urlparse
@@ -73,7 +75,7 @@ LINK_KEYWORD_RX = re.compile(
     re.I,
 )
 EXCLUDE_DOC_RX = re.compile(
-    r"tabulat|tally|bid results?|award|sign[\s_-]?in|agenda|minutes|prevailing|drawings?|plan[\s_-]?holders?|"
+    r"tabulat|tally|bids? results?|award|sign[\s_-]?in|agenda|minutes|prevailing|drawings?|plan[\s_-]?holders?|"
     r"addend|\bad\d\b|\bmap\b|survey|report|budget|audit|ordinance|permit|application|\bw-?9\b|policy|diversity|"
     r"tax[\s_-]?exempt|registering|newsletter|calendar|brochure|handbook|menu|project[\s_-]?manual|bid[\s_-]?form|"
     r"tabu|pre[\s_-]?(?:bid|proposal|quote|submittal)[\s_-]?(?:conference|meeting)?[\s_-]?(?:presentation|slides|minutes|sign)|"
@@ -265,13 +267,85 @@ class Fetcher:
 
     def pdf_text(self, url: str) -> Optional[str]:
         resp = self.get(url, max_bytes=MAX_PDF_BYTES)
-        if resp is None or not resp.content.startswith(b"%PDF"):
+        if resp is None:
             return None
-        return pdf_bytes_to_text(resp.content)
+        if resp.content.startswith(b"%PDF"):
+            return pdf_bytes_to_text(resp.content)
+        if resp.content.startswith(b"PK\x03\x04"):
+            return docx_bytes_to_text(resp.content)
+        return None
 
 
 class OcrText(str):
     """PDF text recovered by OCR from a scanned document (marked for the reviewer)."""
+
+
+class DocxText(str):
+    """Text extracted from an official .docx solicitation document."""
+
+
+_DOCX_XML_MAX_BYTES = 10 * 1024 * 1024
+_DOCX_W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def docx_bytes_to_text(data: bytes) -> Optional[str]:
+    """Extract paragraph text from a .docx ZIP archive (word/document.xml)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            try:
+                info = zf.getinfo("word/document.xml")
+            except KeyError:
+                return None
+            if info.file_size > _DOCX_XML_MAX_BYTES:
+                log.info("[IL Local] .docx word/document.xml exceeds %d bytes — skipped", _DOCX_XML_MAX_BYTES)
+                return None
+            with zf.open(info) as member:
+                xml_bytes = member.read(_DOCX_XML_MAX_BYTES + 1)
+            if len(xml_bytes) > _DOCX_XML_MAX_BYTES:
+                log.info("[IL Local] .docx word/document.xml stream exceeds %d bytes — skipped", _DOCX_XML_MAX_BYTES)
+                return None
+        paras: List[str] = []
+        cur: List[str] = []
+        t_depth = 0
+        w_p = f"{_DOCX_W_NS} p"
+        w_t = f"{_DOCX_W_NS} t"
+        parser = expat.ParserCreate(namespace_separator=" ")
+
+        def _reject_dtd(*_args):
+            raise expat.ExpatError("DTD declarations are forbidden in .docx XML")
+
+        def _start(name, _attrs):
+            nonlocal t_depth
+            if name == w_p and cur:
+                line = "".join(cur).strip()
+                if line:
+                    paras.append(line)
+                cur.clear()
+            elif name == w_t:
+                t_depth += 1
+
+        def _end(name):
+            nonlocal t_depth
+            if name == w_t:
+                t_depth = max(0, t_depth - 1)
+            elif name == w_p and cur:
+                line = "".join(cur).strip()
+                if line:
+                    paras.append(line)
+                cur.clear()
+
+        def _data(chunk):
+            if t_depth > 0:
+                cur.append(chunk)
+
+        parser.StartDoctypeDeclHandler = _reject_dtd
+        parser.StartElementHandler = _start
+        parser.EndElementHandler = _end
+        parser.CharacterDataHandler = _data
+        parser.Parse(xml_bytes, True)
+    except (zipfile.BadZipFile, expat.ExpatError, OSError):
+        return None
+    return DocxText(clean_text("\n".join(paras)))
 
 
 def _tessdata() -> Optional[str]:
@@ -457,6 +531,8 @@ def partial_pdf_text(data: bytes, max_pages: int = 10) -> str:
 
 
 def _pdf_source(text: str) -> str:
+    if isinstance(text, DocxText):
+        return "docx_text"
     return "pdf_ocr" if isinstance(text, OcrText) else "pdf_text"
 
 
@@ -499,7 +575,7 @@ def _dates_after(rx, text: str, today: date, window: int) -> List[Tuple[int, dat
     return out
 
 
-def find_due_date(text: str, today: date) -> Optional[date]:
+def find_due_date(text: str, today: date, *, allow_yearless: bool = True) -> Optional[date]:
     """Submission deadline: the first explicit due/closing statement (an extension wins).
 
     Completion, question, pre-bid and contract-term dates are ignored.
@@ -514,7 +590,51 @@ def find_due_date(text: str, today: date) -> Optional[date]:
         return strong[0][0]
     weak = [d for _, d, before, after, _ in _dates_after(DUE_CONTEXT_RX, text, today, 120)
             if not NOT_DUE_RX.search(f"{before} {after}")]
-    return weak[0] if weak else None
+    if weak:
+        return weak[0]
+    return _weekday_yearless_due(text, today) if allow_yearless else None
+
+
+_WEEKDAYS = {
+    "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
+    "friday": 4, "saturday": 5, "sunday": 6,
+}
+_WEEKDAY_MONTH_DAY_RX = re.compile(
+    rf"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday),?\s+({_MONTHS})\s+(\d{{1,2}})(?:st|nd|rd|th)?\b(?!,?\s*\d{{4}})",
+    re.I,
+)
+
+
+def _weekday_yearless_due(text: str, today: date) -> Optional[date]:
+    """Fallback for notices like 'received until 11:00 A.M. Friday, January 8th' (weekday-verified)."""
+    first_due: Optional[date] = None
+    extended_dates: List[date] = []
+    for m in STRONG_DUE_RX.finditer(text):
+        line_start = max(text.rfind("\n", 0, m.start()), text.rfind(". ", 0, m.start()))
+        before = text[max(line_start, m.start() - 60):m.start()]
+        if NOT_DUE_RX.search(before):
+            continue
+        # Stay within the same sentence/line (skip leading whitespace/newlines after the label, A.M./P.M., and month abbrevs like 'Jan. 8th').
+        window = re.split(r"[\n;]|(?<=[a-z]{2})\.\s+(?=[A-Z])", text[m.end():m.end() + 120].lstrip(" :\t\r\n"))[0]
+        cands: List[date] = []
+        for wm in _WEEKDAY_MONTH_DAY_RX.finditer(window):
+            if NOT_DUE_RX.search(window[:wm.start()]):
+                break
+            wd = _WEEKDAYS[wm.group(1).lower()]
+            for year in (today.year, today.year + 1):
+                cand = parse_date(f"{wm.group(2)} {wm.group(3)}, {year}")
+                if cand and cand.weekday() == wd and today <= cand <= today + timedelta(days=180):
+                    cands.append(cand)
+                    break
+        if not cands:
+            continue
+        if EXTENDED_RX.search(f"{before} {window}"):
+            extended_dates.append(cands[-1])
+        elif first_due is None:
+            first_due = cands[0]
+    if extended_dates:
+        return extended_dates[-1]
+    return first_due
 
 
 def find_posted_date(text: str, today: date) -> Optional[date]:
@@ -526,11 +646,11 @@ def find_posted_date(text: str, today: date) -> Optional[date]:
 
 def clean_title(title: str) -> str:
     title = re.sub(r"\s+", " ", title or "").strip()
-    title = re.sub(r"\s*\((?:pdf|opens in a new (?:tab|window))[^)]*\)", "", title, flags=re.I)
+    title = re.sub(r"\s*\((?:pdf|docx|opens in (?:a )?new (?:tab|window))[^)]*\)", "", title, flags=re.I)
     title = re.sub(r"\s*[–—-]\s*(?:bidnet|demandstar|bonfire)\s*$", "", title, flags=re.I)
     title = re.sub(r"\s*[–—-]\s*due\s+[A-Za-z]+\.? \d{1,2},? \d{4}.*$", "", title, flags=re.I)
     title = re.sub(r"^(?:\.?pdf\s+)?\d{4}-\d{2}-\d{2}\s+", "", title, flags=re.I)
-    title = re.sub(r"^(?:click here (?:for|to view)|view|download|see)\s+(?:the\s+)?", "", title, flags=re.I)
+    title = re.sub(r"^(?:click here (?:for|to view)|view(?:\s+notice)?\s*,?|download|see)\s+(?:the\s+)?", "", title, flags=re.I)
     return title.strip(" -–—|:,")
 
 
@@ -590,7 +710,7 @@ def main_text(soup: BeautifulSoup) -> str:
 
 def title_from_url(url: str) -> str:
     name = unquote(urlparse(url).path.rstrip("/").split("/")[-1])
-    name = re.sub(r"\.pdf$", "", name, flags=re.I)
+    name = re.sub(r"\.(?:pdf|docx)$", "", name, flags=re.I)
     return re.sub(r"[-_]+", " ", name).strip()
 
 
@@ -810,7 +930,7 @@ def notice_links_with_context(
         label = f"{anchor} {unquote(url)}"
         if not url.startswith("http") or EXCLUDE_DOC_RX.search(label):
             continue
-        is_pdf = re.search(r"\.pdf($|\?)|/DocumentCenter/View/\d+", url, re.I)
+        is_pdf = re.search(r"\.(?:pdf|docx)($|\?)|/DocumentCenter/View/\d+", url, re.I)
         if is_pdf:
             row_title, row_due, is_closed = _pdf_row_context(a)
             if is_closed:
@@ -866,13 +986,14 @@ def fetch_pdf_notices(row, pdf_links, page_url, fetcher, today, limit, skip_ids,
         title_hint = pdf_row_titles.get(url) or anchor
         if text and not BID_LANGUAGE_RX.search(text[:8000]) and not LINK_KEYWORD_RX.search(f"{title_hint} {unquote(url)}"):
             continue  # a PDF on the bids page that is not a solicitation
-        pdf_due = find_due_date(text, today)
         row_due = pdf_due_dates.get(url)
+        pdf_due = find_due_date(text, today, allow_yearless=not (row_due and row_due >= today))
         due = row_due if (row_due and row_due >= today and (not pdf_due or pdf_due < today)) else (pdf_due or row_due)
         title = _anchor_title(title_hint, url)
+        doc_kind = "docx" if (isinstance(text, DocxText) or re.search(r"\.docx($|\?)", url, re.I)) else "pdf"
         out.append(build_notice(
             row, native_id=url, title=title, text=text, description_source=_pdf_source(text),
-            detail_url=url, documents=[{"name": title, "url": url, "kind": "pdf"}],
+            detail_url=url, documents=[{"name": title, "url": url, "kind": doc_kind}],
             today=today, due=due,
         ))
     return out
@@ -893,9 +1014,13 @@ def notice_from_html(row, html, url, fetcher, today, base_url: Optional[str] = N
     if not BID_LANGUAGE_RX.search(f"{title}\n{headings[0] if headings else ''}\n{text}"):
         return None
     docs = [
-        {"name": _anchor_title(a.get_text(" ", strip=True), urljoin(base_url, a["href"])), "url": urljoin(base_url, a["href"]), "kind": "pdf"}
+        {
+            "name": _anchor_title(a.get_text(" ", strip=True), urljoin(base_url, a["href"])),
+            "url": urljoin(base_url, a["href"]),
+            "kind": "docx" if re.search(r"\.docx($|\?)", a["href"], re.I) else "pdf",
+        }
         for a in soup.find_all("a", href=True)
-        if re.search(r"\.pdf($|\?)|/DocumentCenter/View/\d+", a["href"], re.I)
+        if re.search(r"\.(?:pdf|docx)($|\?)|/DocumentCenter/View/\d+", a["href"], re.I)
         and not EXCLUDE_DOC_RX.search(f"{a.get_text(' ', strip=True)} {a['href']}")
     ]
     source = "html_detail"
