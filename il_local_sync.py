@@ -84,10 +84,29 @@ EXCLUDE_DOC_RX = re.compile(
     re.I,
 )
 DETAIL_PATH_RX = re.compile(
-    r"/(?:bids?|rfps?|rfqs?|solicitations?|procurement|purchasing|notices?|legal-notices?|bid-notices?)/[^/?#]+|"
-    r"/[^/?#]*(?:bid|rfp|rfq|itb|ifb|invitation|solicitation|request-for)[^/?#]*/?$",
+    r"/(?:bids?|rfps?|rfqs?|solicitations?|opportunities?|procurement|purchasing|notices?|legal-notices?|bid-notices?)/[^/?#]+|"
+    r"/[^/?#]*(?:bid|rfp|rfq|itb|ifb|invitation|solicitation|request-for|procurement-detail)[^/?#]*/?$",
     re.I,
 )
+_SOLICITATION_LABEL_RX = re.compile(
+    r"\b(?:rfp|rfq|ifb|itb|solicitation|request[\s_-]+for[\s_-]+(?:proposals?|qualifications?|bids?))\b",
+    re.I,
+)
+
+
+def _is_excluded_doc(anchor: str, url: str, *, context: str = "") -> bool:
+    parsed = urlparse(url)
+    path_label = f"{anchor} {unquote(parsed.path)} {unquote(parsed.query)}"
+    matches = list(EXCLUDE_DOC_RX.finditer(path_label))
+    if not matches:
+        return False
+    filename = unquote(parsed.path.rstrip("/").split("/")[-1])
+    leaf_label = f"{anchor} {filename} {context}"
+    if _SOLICITATION_LABEL_RX.search(leaf_label) and all(
+        m.group(0).lower().startswith("audit") for m in matches
+    ):
+        return False
+    return True
 STRONG_DUE_RX = re.compile(
     r"\b((?:bids?|proposals?|quotes?|quotations?|responses?|submittals?|submissions?|statements? of qualifications?|"
     r"qualifications|soqs?)\s+(?:are\s+|will be\s+|shall be\s+|must be\s+)?(?:due|received|accepted|opened)|"
@@ -693,6 +712,8 @@ def fmt_date(d: Optional[date]) -> str:
 def page_soup(html: str) -> BeautifulSoup:
     soup = BeautifulSoup(html, "lxml")
     for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "svg"]):
+        if tag.name == "header" and tag.find("main"):
+            continue
         tag.decompose()
     for form in soup("form"):
         # ASP.NET/DNN pages wrap the whole body in one <form>; drop only small (search/login) forms.
@@ -928,7 +949,7 @@ def notice_links_with_context(
         url = urljoin(page_url, a["href"]).split("#")[0]
         anchor = re.sub(r"\s+", " ", a.get_text(" ", strip=True))
         label = f"{anchor} {unquote(url)}"
-        if not url.startswith("http") or EXCLUDE_DOC_RX.search(label):
+        if not url.startswith("http") or _is_excluded_doc(anchor, url):
             continue
         is_pdf = re.search(r"\.(?:pdf|docx)($|\?)|/DocumentCenter/View/\d+", url, re.I)
         if is_pdf:
@@ -1021,7 +1042,7 @@ def notice_from_html(row, html, url, fetcher, today, base_url: Optional[str] = N
         }
         for a in soup.find_all("a", href=True)
         if re.search(r"\.(?:pdf|docx)($|\?)|/DocumentCenter/View/\d+", a["href"], re.I)
-        and not EXCLUDE_DOC_RX.search(f"{a.get_text(' ', strip=True)} {a['href']}")
+        and not _is_excluded_doc(a.get_text(" ", strip=True), urljoin(base_url, a["href"]), context=title)
     ]
     source = "html_detail"
     if len(text) < MIN_DESCRIPTION_CHARS and docs:

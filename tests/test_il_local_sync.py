@@ -769,3 +769,87 @@ def test_fetch_pdf_notices_accepts_docx_notice():
     assert p["due_date"] == "08/01/2027"
     assert p["description_source"] == "docx_text"
     assert p["document_urls"][0]["kind"] == "docx"
+
+
+def test_notice_links_allows_audit_host_and_auditing_rfp_but_excludes_audit_reports():
+    html = (
+        '<html><body>'
+        '<a href="2027-RFP-Files/26-RFP-27-01-DHS-Full-Text.pdf">RFP 27-01 DHS</a>'
+        '<a href="https://chiexec.com/wp-content/uploads/2026/11/CEA-RFP-For-Auditing-Services-FY27-FY29.pdf">RFP for Auditing Services FY27-FY29</a>'
+        '<a href="https://example.org/rfps/FY2025-Annual-Audit.pdf">FY2025 Annual Financial Audit</a>'
+        '<a href="https://example.org/RFP-Auditing-Services-Addendum-1.pdf">RFP Auditing Services Addendum 1</a>'
+        '</body></html>'
+    )
+    pdfs, _ = L.notice_links(html, "https://www.auditor.illinois.gov/Procurement-Bulletin/RFPs/Opps-Full-Text.asp")
+    urls = [u for u, _ in pdfs]
+    assert "https://www.auditor.illinois.gov/Procurement-Bulletin/RFPs/2027-RFP-Files/26-RFP-27-01-DHS-Full-Text.pdf" in urls
+    assert "https://chiexec.com/wp-content/uploads/2026/11/CEA-RFP-For-Auditing-Services-FY27-FY29.pdf" in urls
+    assert "https://example.org/rfps/FY2025-Annual-Audit.pdf" not in urls
+    assert "https://example.org/RFP-Auditing-Services-Addendum-1.pdf" not in urls
+
+
+def test_notice_links_matches_opportunities_and_procurement_detail_and_keeps_main_in_header():
+    pbc_html = (
+        '<html><body><header><main><article>'
+        '<a href="/opportunities/costestimating_ps3107/">Request for Proposals (RFP) - Construction Cost Estimating</a>'
+        '<a href="/opportunities/careers/">Employment Opportunities</a>'
+        '</article></main></header></body></html>'
+    )
+    _, pbc_details = L.notice_links(pbc_html, "https://pbcchicago.com/current-opportunities-1-0/")
+    assert [u for u, _ in pbc_details] == ["https://pbcchicago.com/opportunities/costestimating_ps3107/"]
+
+    courts_html = (
+        '<html><body>'
+        '<a href="/17617/Probation-Services-Division-Request-for-Proposals/procurement-detail/">Learn More</a>'
+        '</body></html>'
+    )
+    _, courts_details = L.notice_links(courts_html, "https://www.illinoiscourts.gov/about-the-courts/procurement/")
+    assert [u for u, _ in courts_details] == [
+        "https://www.illinoiscourts.gov/17617/Probation-Services-Division-Request-for-Proposals/procurement-detail/"
+    ]
+
+    sidebar_html = (
+        '<html><body>'
+        '<aside><article>Sidebar news item without deadline</article></aside>'
+        '<article>Sealed bids are due January 15, 2027.</article>'
+        '</body></html>'
+    )
+    assert "January 15, 2027" in L.main_text(L.page_soup(sidebar_html))
+
+
+def test_notice_from_html_keeps_auditing_rfp_pdf_on_detail_page():
+    class _FakeFetcher:
+        def pdf_text(self, url):
+            return (
+                "Request for Proposals for Auditing Services. Proposals are due January 20, 2027 at 2:00 PM. "
+                + "Scope covers annual financial statement auditing services for fiscal years 2027-2029. " * 5
+            )
+
+    html = (
+        '<html><body><main><h1>RFP for Auditing Services</h1>'
+        '<p>Sealed proposals requested.</p>'
+        '<a href="/files/RFP-Auditing-Services-FY27.pdf">RFP for Auditing Services</a>'
+        '</main></body></html>'
+    )
+    row = {"Code": "CHI-PBC", "UnitName": "PBC", "Description": "Commission",
+           "County": "Cook", "City": "Chicago", "ZIP": "60602",
+           "bids_url": "https://pbcchicago.com/current-opportunities-1-0/"}
+    notice = L.notice_from_html(
+        row, html, "https://pbcchicago.com/opportunities/rfp-auditing/", _FakeFetcher(), date(2026, 12, 27)
+    )
+    assert notice is not None and notice["reject"] is None
+    assert notice["payload"]["due_date"] == "20/01/2027"
+    assert notice["payload"]["primary_document_url"] == "https://pbcchicago.com/files/RFP-Auditing-Services-FY27.pdf"
+
+    rel_html = (
+        '<html><body><main><h1>RFP for Auditing Services</h1>'
+        '<p>Sealed proposals requested.</p>'
+        '<a href="specs.pdf">Download PDF</a>'
+        '</main></body></html>'
+    )
+    rel_notice = L.notice_from_html(
+        row, rel_html, "https://pbcchicago.com/opportunities/audit-services/", _FakeFetcher(), date(2026, 12, 27)
+    )
+    assert rel_notice is not None and rel_notice["reject"] is None
+    assert rel_notice["payload"]["primary_document_url"] == "https://pbcchicago.com/opportunities/audit-services/specs.pdf"
+
