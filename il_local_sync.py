@@ -299,7 +299,14 @@ def docx_bytes_to_text(data: bytes) -> Optional[str]:
             if info.file_size > _DOCX_XML_MAX_BYTES:
                 log.info("[IL Local] .docx word/document.xml exceeds %d bytes — skipped", _DOCX_XML_MAX_BYTES)
                 return None
-            xml_bytes = zf.read(info)
+            with zf.open(info) as member:
+                xml_bytes = member.read(_DOCX_XML_MAX_BYTES + 1)
+            if len(xml_bytes) > _DOCX_XML_MAX_BYTES:
+                log.info("[IL Local] .docx word/document.xml stream exceeds %d bytes — skipped", _DOCX_XML_MAX_BYTES)
+                return None
+        if re.search(rb"<!(?:DOCTYPE|ENTITY)\b", xml_bytes, re.I):
+            log.warning("[IL Local] .docx contains DTD/ENTITY declaration — skipped")
+            return None
         root = ET.fromstring(xml_bytes)
     except (zipfile.BadZipFile, ET.ParseError, OSError):
         return None
