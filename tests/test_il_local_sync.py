@@ -718,8 +718,22 @@ def test_find_due_date_weekday_verified_yearless_fallback():
     today = date(2026, 12, 26)
     good = "Bids will be received until exactly 11:00 A.M. Friday, January 8th at the Park Services Facility."
     wrong_wd = "Bids will be received until exactly 11:00 A.M. Wednesday, January 8th at the Park Services Facility."
+    next_sentence_visit = "Bids will be received at the Park Services Facility. A mandatory site visit will be held Friday, January 8th."
+    extended = "Bid opening extended from Friday, January 8th to Friday, January 15th at 11:00 A.M."
     assert L.find_due_date(good, today) == date(2027, 1, 8)
     assert L.find_due_date(wrong_wd, today) is None
+    assert L.find_due_date(next_sentence_visit, today) is None
+    assert L.find_due_date(extended, today) == date(2027, 1, 15)
+    assert L.find_due_date(good, today, allow_yearless=False) is None
+
+
+def test_docx_rejects_dtd_entity_declaration():
+    import io, zipfile
+    xml = '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY x "y">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&x;</w:t></w:r></w:p></w:body></w:document>'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", xml)
+    assert L.docx_bytes_to_text(buf.getvalue()) is None
 
 
 def test_fetch_pdf_notices_accepts_docx_notice():

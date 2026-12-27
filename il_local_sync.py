@@ -545,7 +545,7 @@ def _dates_after(rx, text: str, today: date, window: int) -> List[Tuple[int, dat
     return out
 
 
-def find_due_date(text: str, today: date) -> Optional[date]:
+def find_due_date(text: str, today: date, *, allow_yearless: bool = True) -> Optional[date]:
     """Submission deadline: the first explicit due/closing statement (an extension wins).
 
     Completion, question, pre-bid and contract-term dates are ignored.
@@ -562,7 +562,7 @@ def find_due_date(text: str, today: date) -> Optional[date]:
             if not NOT_DUE_RX.search(f"{before} {after}")]
     if weak:
         return weak[0]
-    return _weekday_yearless_due(text, today)
+    return _weekday_yearless_due(text, today) if allow_yearless else None
 
 
 _WEEKDAYS = {
@@ -577,20 +577,34 @@ _WEEKDAY_MONTH_DAY_RX = re.compile(
 
 def _weekday_yearless_due(text: str, today: date) -> Optional[date]:
     """Fallback for notices like 'received until 11:00 A.M. Friday, January 8th' (weekday-verified)."""
+    first_due: Optional[date] = None
+    extended_dates: List[date] = []
     for m in STRONG_DUE_RX.finditer(text):
         line_start = max(text.rfind("\n", 0, m.start()), text.rfind(". ", 0, m.start()))
         before = text[max(line_start, m.start() - 60):m.start()]
         if NOT_DUE_RX.search(before):
             continue
-        wm = _WEEKDAY_MONTH_DAY_RX.search(text[m.end():m.end() + 100])
-        if not wm:
+        # Stay within the same sentence/line so a following site-visit sentence cannot match (skip A.M./P.M.).
+        window = re.split(r"[\n;]|(?<=[a-z]{2})\.\s+", text[m.end():m.end() + 120])[0]
+        cands: List[date] = []
+        for wm in _WEEKDAY_MONTH_DAY_RX.finditer(window):
+            if NOT_DUE_RX.search(window[:wm.start()]):
+                break
+            wd = _WEEKDAYS[wm.group(1).lower()]
+            for year in (today.year, today.year + 1):
+                cand = parse_date(f"{wm.group(2)} {wm.group(3)}, {year}")
+                if cand and cand.weekday() == wd and today <= cand <= today + timedelta(days=180):
+                    cands.append(cand)
+                    break
+        if not cands:
             continue
-        wd = _WEEKDAYS[wm.group(1).lower()]
-        for year in (today.year, today.year + 1):
-            cand = parse_date(f"{wm.group(2)} {wm.group(3)}, {year}")
-            if cand and cand.weekday() == wd and today <= cand <= today + timedelta(days=180):
-                return cand
-    return None
+        if EXTENDED_RX.search(f"{before} {window}"):
+            extended_dates.append(max(cands))
+        elif first_due is None:
+            first_due = cands[0]
+    if extended_dates:
+        return max(extended_dates)
+    return first_due
 
 
 def find_posted_date(text: str, today: date) -> Optional[date]:
@@ -942,8 +956,8 @@ def fetch_pdf_notices(row, pdf_links, page_url, fetcher, today, limit, skip_ids,
         title_hint = pdf_row_titles.get(url) or anchor
         if text and not BID_LANGUAGE_RX.search(text[:8000]) and not LINK_KEYWORD_RX.search(f"{title_hint} {unquote(url)}"):
             continue  # a PDF on the bids page that is not a solicitation
-        pdf_due = find_due_date(text, today)
         row_due = pdf_due_dates.get(url)
+        pdf_due = find_due_date(text, today, allow_yearless=not (row_due and row_due >= today))
         due = row_due if (row_due and row_due >= today and (not pdf_due or pdf_due < today)) else (pdf_due or row_due)
         title = _anchor_title(title_hint, url)
         doc_kind = "docx" if (isinstance(text, DocxText) or re.search(r"\.docx($|\?)", url, re.I)) else "pdf"
