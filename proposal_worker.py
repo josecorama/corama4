@@ -64,7 +64,7 @@ from openai import OpenAI
 
 # Import shared category mapping module
 from category_mapping import map_payload_to_category, DASHBOARD_CATEGORIES
-from daily_ingest import run_propose, DEFAULT_DIGEST_EMAIL, DEFAULT_BASE_URL
+from daily_ingest import run_propose, run_propose_local, DEFAULT_DIGEST_EMAIL, DEFAULT_BASE_URL
 import capability_import_jobs
 
 # Worker configuration
@@ -1047,7 +1047,7 @@ Requirements:
 - Do NOT include any explanation or text outside of the JSON"""
         
         response = openai_client.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}
@@ -1082,6 +1082,7 @@ Requirements:
             'hash_value': hash_value,
             'naics_code': code,
             'naics_description': description,
+            'existing_naics_codes': contract.get('existing_naics_codes') or [],
             'success': True
         }
         
@@ -1095,6 +1096,17 @@ Requirements:
             'success': False,
             'error': str(e)
         }
+
+
+def _has_valid_naics(payload: dict) -> bool:
+    """Return True when payload has a valid 4-6 digit singular NAICS code and non-generic description."""
+    naics_code = payload.get('naics_code') or payload.get('NAICS Code') or payload.get('NAICS_Code') or ''
+    naics_code_str = str(naics_code).strip() if naics_code else ''
+    if not (naics_code_str and naics_code_str.isdigit() and len(naics_code_str) >= 4):
+        return False
+    naics_desc = payload.get('naics_description') or payload.get('NAICS Description') or payload.get('category') or ''
+    naics_desc_str = str(naics_desc).strip().lower() if naics_desc else ''
+    return bool(naics_desc_str and naics_desc_str not in ('other', 'unknown', 'nan', 'none', 'null', '', 'n/a', 'unclassified'))
 
 
 def fetch_contracts_needing_enrichment(qdrant_client, batch_size: int = 50) -> list:
@@ -1142,26 +1154,9 @@ def fetch_contracts_needing_enrichment(qdrant_client, batch_size: int = 50) -> l
             for point in points:
                 payload = point.payload or {}
                 
-                # Check if NAICS code is missing - try multiple field name variants
-                naics_code = payload.get('naics_code') or payload.get('NAICS Code') or payload.get('NAICS_Code') or ''
-                naics_desc = payload.get('naics_description') or payload.get('NAICS Description') or payload.get('category') or ''
-                
-                # DEBUG: Log first few payloads to understand field structure
-                if total_scanned <= 3:
-                    payload_keys = list(payload.keys())[:10]  # First 10 keys
-                    logger.info(f"[NAICS_WORKER] Sample payload keys (point {point.id}): {payload_keys}")
-                    logger.info(f"[NAICS_WORKER] Sample naics_code='{naics_code}', naics_desc='{naics_desc[:50] if naics_desc else ''}'")
-                
-                # Skip if already has valid NAICS code (6-digit number)
-                naics_code_str = str(naics_code).strip() if naics_code else ''
-                if naics_code_str and naics_code_str.lower() not in ('nan', 'none', 'null', '', 'n/a'):
-                    # Check if it looks like a valid NAICS code (4-6 digits)
-                    if naics_code_str.isdigit() and len(naics_code_str) >= 4:
-                        # Also check if description is valid (not just "Other" or similar)
-                        naics_desc_str = str(naics_desc).strip().lower() if naics_desc else ''
-                        if naics_desc_str and naics_desc_str not in ('other', 'unknown', 'nan', 'none', 'null', '', 'n/a', 'unclassified'):
-                            skipped_valid_naics += 1
-                            continue
+                if _has_valid_naics(payload):
+                    skipped_valid_naics += 1
+                    continue
                 
                 # Get bid name and organization for prediction
                 bid_name = (payload.get('bid_name') or payload.get('Bid Name') or 
@@ -1175,11 +1170,20 @@ def fetch_contracts_needing_enrichment(qdrant_client, batch_size: int = 50) -> l
                 hash_input = f"{detail_link}{bid_number}"
                 hash_value = hashlib.sha256(hash_input.encode()).hexdigest()
                 
+                existing_naics_codes = []
+                if isinstance(payload.get('naics_codes'), list):
+                    existing_naics_codes = [
+                        str(item).strip()
+                        for item in payload['naics_codes']
+                        if str(item).strip().isdigit() and len(str(item).strip()) >= 4
+                    ]
+                
                 contracts_to_enrich.append({
                     'point_id': point.id,
                     'hash_value': hash_value,
                     'bid_name': bid_name,
-                    'organization': organization
+                    'organization': organization,
+                    'existing_naics_codes': existing_naics_codes,
                 })
                 
                 if len(contracts_to_enrich) >= batch_size:
@@ -1223,15 +1227,19 @@ def update_qdrant_with_naics(qdrant_client, results: list) -> tuple:
             naics_code = result['naics_code']
             naics_description = result['naics_description']
             
-            # Update the point's payload with NAICS data
+            # Update the point's payload with NAICS data (preserve existing source naics_codes if present)
+            update_payload = {
+                'naics_code': naics_code,
+                'naics_description': naics_description,
+                'naics_enriched_at': time.time(),
+                'naics_enriched_by': 'background_worker'
+            }
+            if not result.get('existing_naics_codes'):
+                update_payload['naics_codes'] = [naics_code]
+            
             qdrant_client.set_payload(
                 collection_name="government_contracts",
-                payload={
-                    'naics_code': naics_code,
-                    'naics_description': naics_description,
-                    'naics_enriched_at': time.time(),
-                    'naics_enriched_by': 'background_worker'
-                },
+                payload=update_payload,
                 points=[point_id]
             )
             
@@ -1494,61 +1502,31 @@ def check_and_queue_naics_backlog(db):
             needs_enrichment = False
             contracts_checked = 0
             contracts_needing_enrichment = 0
-            
-            # Sample from multiple random positions in the collection
-            # This ensures we check different parts even if the first N contracts are enriched
-            sample_positions = [0]  # Always check from the beginning
-            if total_contracts > 100:
-                # Add random positions throughout the collection
-                for _ in range(min(5, total_contracts // 1000)):  # Up to 5 random positions
-                    sample_positions.append(random.randint(0, total_contracts - 1))
-            
-            for start_pos in sample_positions:
-                if needs_enrichment:
-                    break  # Already found contracts needing enrichment
-                
-                # Use scroll with offset to check contracts at this position
-                # Note: Qdrant scroll offset is a point ID, not an index
-                # We'll use scroll from the beginning and skip to approximate position
-                result = qdrant_client.scroll(
+            offset = None
+            while not needs_enrichment:
+                points, next_offset = qdrant_client.scroll(
                     collection_name="government_contracts",
-                    limit=NAICS_BACKLOG_CHECK_SAMPLE_SIZE // len(sample_positions),  # Distribute sample size
-                    offset=None if start_pos == 0 else None,  # Start from beginning (offset by point ID not supported for random access)
+                    limit=100,
+                    offset=offset,
                     with_payload=True,
-                    with_vectors=False
+                    with_vectors=False,
                 )
-                
-                points, _ = result
-                
+                if not points:
+                    break
                 for point in points:
                     contracts_checked += 1
-                    payload = point.payload or {}
-                    naics_code = payload.get('naics_code') or payload.get('NAICS Code') or payload.get('NAICS_Code') or ''
-                    naics_desc = payload.get('naics_description') or payload.get('NAICS Description') or ''
-                    
-                    # Check if NAICS code is missing or invalid
-                    naics_code_str = str(naics_code).strip().lower() if naics_code else ''
-                    if not naics_code_str or naics_code_str in ('nan', 'none', 'null', '', 'n/a'):
+                    if not _has_valid_naics(point.payload or {}):
                         contracts_needing_enrichment += 1
                         needs_enrichment = True
-                        continue
-                    
-                    # Check if it's a valid NAICS code (4-6 digits)
-                    if not (naics_code_str.isdigit() and len(naics_code_str) >= 4):
-                        contracts_needing_enrichment += 1
-                        needs_enrichment = True
-                        continue
-                    
-                    # Check if description is invalid
-                    naics_desc_str = str(naics_desc).strip().lower() if naics_desc else ''
-                    if naics_desc_str in ('other', 'unknown', 'nan', 'none', 'null', '', 'n/a', 'unclassified'):
-                        contracts_needing_enrichment += 1
-                        needs_enrichment = True
+                        break
+                offset = next_offset
+                if offset is None:
+                    break
             
             logger.info(f"[NAICS_BACKLOG] Checked {contracts_checked} contracts, {contracts_needing_enrichment} need enrichment")
             
             if not needs_enrichment:
-                logger.info("[NAICS_BACKLOG] No contracts need enrichment in sampled set")
+                logger.info("[NAICS_BACKLOG] No contracts need enrichment across collection")
                 return False
                 
         except Exception as e:
@@ -2186,6 +2164,7 @@ def run_daily_ingest_once(db) -> bool:
     logger.info(f"[DAILY_INGEST] Starting daily ingest for {today} (limit={limit}, states={states or 'none'})")
     try:
         rc = run_propose(limit, states, recipients, base_url, send_email)
+        rc = max(rc, run_propose_local(recipients, base_url, send_email))
         state_ref.update({'finished_at': datetime.now(timezone.utc).isoformat(), 'status': 'ok' if rc == 0 else f'exit_{rc}'})
         logger.info(f"[DAILY_INGEST] Finished daily ingest for {today} (rc={rc})")
     except Exception as e:
