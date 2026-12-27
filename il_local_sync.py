@@ -84,10 +84,25 @@ EXCLUDE_DOC_RX = re.compile(
     re.I,
 )
 DETAIL_PATH_RX = re.compile(
-    r"/(?:bids?|rfps?|rfqs?|solicitations?|procurement|purchasing|notices?|legal-notices?|bid-notices?)/[^/?#]+|"
-    r"/[^/?#]*(?:bid|rfp|rfq|itb|ifb|invitation|solicitation|request-for)[^/?#]*/?$",
+    r"/(?:bids?|rfps?|rfqs?|solicitations?|opportunities?|procurement|purchasing|notices?|legal-notices?|bid-notices?)/[^/?#]+|"
+    r"/[^/?#]*(?:bid|rfp|rfq|itb|ifb|invitation|solicitation|request-for|procurement-detail)[^/?#]*/?$",
     re.I,
 )
+_SOLICITATION_LABEL_RX = re.compile(
+    r"\b(?:rfp|rfq|ifb|itb|solicitation|request[\s_-]+for[\s_-]+(?:proposals?|qualifications?|bids?))\b",
+    re.I,
+)
+
+
+def _is_excluded_doc(path_label: str) -> bool:
+    matches = list(EXCLUDE_DOC_RX.finditer(path_label))
+    if not matches:
+        return False
+    if _SOLICITATION_LABEL_RX.search(path_label) and all(
+        m.group(0).lower().startswith("audit") for m in matches
+    ):
+        return False
+    return True
 STRONG_DUE_RX = re.compile(
     r"\b((?:bids?|proposals?|quotes?|quotations?|responses?|submittals?|submissions?|statements? of qualifications?|"
     r"qualifications|soqs?)\s+(?:are\s+|will be\s+|shall be\s+|must be\s+)?(?:due|received|accepted|opened)|"
@@ -693,6 +708,8 @@ def fmt_date(d: Optional[date]) -> str:
 def page_soup(html: str) -> BeautifulSoup:
     soup = BeautifulSoup(html, "lxml")
     for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "svg"]):
+        if tag.name in ("header", "aside") and tag.find(["main", "article"]):
+            continue
         tag.decompose()
     for form in soup("form"):
         # ASP.NET/DNN pages wrap the whole body in one <form>; drop only small (search/login) forms.
@@ -927,8 +944,10 @@ def notice_links_with_context(
     for a in soup.find_all("a", href=True):
         url = urljoin(page_url, a["href"]).split("#")[0]
         anchor = re.sub(r"\s+", " ", a.get_text(" ", strip=True))
+        parsed = urlparse(url)
         label = f"{anchor} {unquote(url)}"
-        if not url.startswith("http") or EXCLUDE_DOC_RX.search(label):
+        path_label = f"{anchor} {unquote(parsed.path)} {unquote(parsed.query)}"
+        if not url.startswith("http") or _is_excluded_doc(path_label):
             continue
         is_pdf = re.search(r"\.(?:pdf|docx)($|\?)|/DocumentCenter/View/\d+", url, re.I)
         if is_pdf:
