@@ -808,3 +808,11 @@ def test_notice_links_matches_opportunities_and_procurement_detail_and_keeps_mai
         "https://www.illinoiscourts.gov/17617/Probation-Services-Division-Request-for-Proposals/procurement-detail/"
     ]
 
+    sidebar_html = (
+        '<html><body>'
+        '<aside><article>Sidebar news item without deadline</article></aside>'
+        '<article>Sealed bids are due January 15, 2027.</article>'
+        '</body></html>'
+    )
+    assert "January 15, 2027" in L.main_text(L.page_soup(sidebar_html))
+

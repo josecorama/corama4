@@ -708,7 +708,7 @@ def fmt_date(d: Optional[date]) -> str:
 def page_soup(html: str) -> BeautifulSoup:
     soup = BeautifulSoup(html, "lxml")
     for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "svg"]):
-        if tag.name in ("header", "aside") and tag.find(["main", "article"]):
+        if tag.name == "header" and tag.find("main"):
             continue
         tag.decompose()
     for form in soup("form"):
