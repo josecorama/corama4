@@ -183,37 +183,51 @@ def _source_review_html(reports: List[Dict[str, Any]]) -> str:
     )
 
 
-def run_propose_local(recipients: List[str], base_url: str, send_email: bool) -> int:
+def run_propose_local(
+    recipients: List[str],
+    base_url: str,
+    send_email: bool,
+    batch_index: Optional[int] = None,
+    total_batches: int = 1,
+) -> int:
     """Illinois local-government bids, proposed as their own approval batch."""
     if os.getenv("IL_LOCAL_INGEST_ENABLED", "true").lower() != "true":
         return 0
     per_run = int(os.getenv("IL_LOCAL_SOURCES_PER_RUN", "150"))
     max_seconds = float(os.getenv("IL_LOCAL_MAX_SECONDS", "2400"))
-    candidates, reports, checked = fetch_new_local_payloads(per_run, max_seconds)
+    if batch_index is not None and total_batches > 1:
+        candidates, reports, checked = fetch_new_local_payloads(
+            per_run, max_seconds, batch_index=batch_index, total_batches=total_batches,
+        )
+    else:
+        candidates, reports, checked = fetch_new_local_payloads(per_run, max_seconds)
     candidates = collapse_solicitation_versions(dedupe(candidates))
     flagged = [r for r in reports if r.get("review")]
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    log.info("[IL Local] %d sources checked, %d new notices, %d sources held for review",
-             checked, len(candidates), len(flagged))
+    batch_tag = f" batch {batch_index + 1}/{total_batches}" if batch_index is not None and total_batches > 1 else ""
+    log.info("[IL Local%s] %d sources checked, %d new notices, %d sources held for review",
+             batch_tag, checked, len(candidates), len(flagged))
     if not candidates:
         if send_email and flagged:
-            send_mail(recipients, f"Corama IL local: {len(flagged)} sources need review ({today})",
+            send_mail(recipients, f"Corama IL local: {len(flagged)} sources need review ({today}{batch_tag})",
                       f"<html><body>{_source_review_html(reports)}</body></html>")
         return 0
 
-    token = create_pending_batch(candidates, source=SOURCE_LABEL,
-                                 extra={"sources_checked": checked, "sources_review": flagged})
+    extra: Dict[str, Any] = {"sources_checked": checked, "sources_review": flagged}
+    if batch_index is not None and total_batches > 1:
+        extra["batch"] = f"{batch_index + 1}/{total_batches}"
+    token = create_pending_batch(candidates, source=SOURCE_LABEL, extra=extra)
     if not token:
-        log.error("[IL Local] Could not store pending batch (Firebase unavailable).")
+        log.error("[IL Local%s] Could not store pending batch (Firebase unavailable).", batch_tag)
         return 1
     confirm_url = f"{base_url.rstrip('/')}/api/ingest/confirm/{token}"
     reject_url = f"{base_url.rstrip('/')}/api/ingest/reject/{token}"
-    log.info("[IL Local] Pending batch created with %d notices; approval links sent by email", len(candidates))
+    log.info("[IL Local%s] Pending batch created with %d notices; approval links sent by email", batch_tag, len(candidates))
     if send_email:
         body = build_preview_html(candidates, confirm_url, reject_url)
         review = _source_review_html(reports)
         body = body.replace("</body>", review + "</body>") if "</body>" in body else body + review
-        send_mail(recipients, f"Corama: approve {len(candidates)} Illinois local notices ({today})", body)
+        send_mail(recipients, f"Corama: approve {len(candidates)} Illinois local notices ({today}{batch_tag})", body)
     return 0
 
 
