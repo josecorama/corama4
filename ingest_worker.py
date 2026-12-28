@@ -19,7 +19,14 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from typing import Callable, Dict, List, Optional, Tuple
 
-from daily_ingest import DEFAULT_BASE_URL, DEFAULT_DIGEST_EMAIL, run_propose, run_propose_local, send_mail
+from daily_ingest import (
+    DEFAULT_BASE_URL,
+    DEFAULT_DIGEST_EMAIL,
+    run_propose,
+    run_propose_local,
+    run_propose_local_rows,
+    send_mail,
+)
 from ingest_approval import _ensure_firebase
 
 log = logging.getLogger("ingest_worker")
@@ -74,7 +81,53 @@ def leads_html(notices, csv_url: Optional[str]) -> str:
     )
 
 
-def run_pni_leads(recipients: List[str], send_email: bool, day: str) -> int:
+def pni_radar_rows(notices, registry_path: Optional[str] = None) -> List[Dict[str, str]]:
+    """Resolve PNI leads that carry an official bids page into deduplicated il_local_sync rows."""
+    from urllib.parse import urlparse
+    from il_local_sync import load_registry
+
+    by_code: Dict[str, Dict[str, str]] = {}
+    by_url: Dict[str, Dict[str, str]] = {}
+    if registry_path and os.path.exists(registry_path):
+        for row in load_registry(registry_path):
+            code = (row.get("Code") or "").strip()
+            url = (row.get("bids_url") or "").strip().rstrip("/").lower()
+            if code:
+                by_code[code] = row
+            if url:
+                by_url[url] = row
+
+    seen_urls: set = set()
+    rows: List[Dict[str, str]] = []
+    for n in notices:
+        raw_url = (getattr(n, "official_bids_url", None) or "").strip()
+        if not raw_url:
+            continue
+        norm_url = raw_url.rstrip("/").lower()
+        if norm_url in seen_urls:
+            continue
+        seen_urls.add(norm_url)
+        code = (getattr(n, "registry_code", None) or "").strip()
+        matched = by_code.get(code) or by_url.get(norm_url)
+        if matched:
+            rows.append(matched)
+        else:
+            host = urlparse(raw_url).netloc or "unknown"
+            rows.append({
+                "Code": code or f"PNI-{host}",
+                "UnitName": (getattr(n, "issuing_entity", None) or host).strip(),
+                "Description": "",
+                "bids_url": raw_url,
+            })
+    return rows
+
+
+def run_pni_leads(
+    recipients: List[str],
+    send_email: bool,
+    day: str,
+    base_url: Optional[str] = None,
+) -> int:
     from public_notice_illinois.parser import Registry
     from public_notice_illinois.scraper import scrape, write_outputs
 
@@ -89,6 +142,18 @@ def run_pni_leads(recipients: List[str], send_email: bool, day: str) -> int:
         csv_url = upload_leads(os.path.join(out, "public_notices.csv"), day)
     if send_email:
         send_mail(recipients, f"Corama: {len(notices)} Public Notice Illinois leads ({day})", leads_html(notices, csv_url))
+    if _enabled("PNI_RADAR_INGEST_ENABLED") and _enabled("IL_LOCAL_INGEST_ENABLED"):
+        radar_rows = pni_radar_rows(notices, path)
+        if radar_rows:
+            log.info("[PNI] Radar triggered il_local_sync for %d official bids pages", len(radar_rows))
+            return run_propose_local_rows(
+                radar_rows,
+                recipients,
+                base_url or os.getenv("APP_BASE_URL", DEFAULT_BASE_URL),
+                send_email,
+                label="PNI radar",
+                playwright_fallback=_enabled("PNI_RADAR_PLAYWRIGHT"),
+            )
     return 0
 
 
